@@ -1,203 +1,213 @@
 // ... existing code ...
-  // Ladrão que foge pelos andares e usa escadas/elevador para escapar até o tempo acabar
-  const thief = {
-    x: 420,
-    y: FLOOR_Y[1],
-    floorIdx: 1,
-    dir: 1,
-    speed: 175,
-    animTime: 0,
-    turnCooldown: 0,
-    escapeCooldown: 0,
-    ridingEscalator: null
-  };
+      function spawnObstacle() {
+        const floorIdx = Math.floor(Math.random() * 3) + 1;
+        const yFloor = FLOOR_Y[floorIdx];
+        const screenIdx = Math.max(0, Math.min(WORLD_SCREENS - 1, Math.floor(player.x / canvas.width)));
+        const screenLeft = screenIdx * canvas.width;
+        const fromLeft = Math.random() < 0.5;
+        // Nasce fora da borda visível da tela para entrar suavemente sem "pipocar" na tela
+        const startX = fromLeft ? screenLeft - 36 : screenLeft + canvas.width + 36;
 
-  const elevator = {
-    x: 454,
-    w: 52,
-    h: 10,
-    y: FLOOR_Y[1],
-    dir: 1,
-    doorOpenProgress: 0,
-    doorTimer: 0,
-    doorState: "closed" // "closed" | "opening" | "open" | "closing"
-  };
+        const choices = [];
+        if (levelCfg.allowBall) choices.push("ball");
+        if (levelCfg.allowRadio) choices.push("radio");
+        if (levelCfg.allowCart) choices.push("cart");
+        const kind = choices[Math.floor(Math.random() * choices.length)] || "ball";
+        const speed = Math.min(levelCfg.obstacleSpeed, 215);
 
-  let obstacles = [];
-// ... existing code ...
-    thief.floorIdx = levelCfg.thiefStartFloor;
-    thief.x = levelCfg.thiefStartX;
-    thief.y = FLOOR_Y[thief.floorIdx];
-    thief.dir = currentLevel % 2 === 0 ? -1 : 1;
-    thief.speed = Math.max(levelCfg.thiefSpeed, levelCfg.playerSpeed * 0.88);
-    thief.animTime = 0;
-    thief.turnCooldown = 0;
-    thief.escapeCooldown = 1.2;
-    thief.ridingEscalator = null;
-
-    elevator.x = levelCfg.elevatorX;
-    const span = FLOOR_Y[0] - FLOOR_Y[3];
-    elevator.y = FLOOR_Y[3] + span * levelCfg.elevatorStartRatio;
-    elevator.dir = levelCfg.elevatorStartDir;
-    elevator.doorOpenProgress = 0;
-    elevator.doorTimer = 0;
-    elevator.doorState = "closed";
-
-    obstacles = [];
-// ... existing code ...
-    // Se o tempo acabar, o ladrão escapou: perde vida e permanece na mesma fase
-    if (timeLeft <= 0) {
-      lives = Math.max(1, lives - 1);
-      playTone(180, 0.26, "sawtooth", 0.08, 75);
-      gameState = "game_over";
-      showOverlay(
-        "O TEMPO ACABOU! O LADRÃO FUGIU!",
-        `Você não alcançou o ladrão a tempo na Fase ${currentLevel}. Tente novamente na mesma fase!`,
-        `Tentar Fase ${currentLevel} Novamente`,
-        "retry_level"
-      );
-      return;
-    }
-// ... existing code ...
-    // Elevador central com ciclo de portas abrindo e fechando nos andares
-    const nearFloor = FLOOR_Y.some((fy) => Math.abs(elevator.y - fy) < 6);
-    if (elevator.doorState === "closed") {
-      elevator.y += elevator.dir * levelCfg.elevatorSpeed * dt;
-      if (elevator.y <= FLOOR_Y[3]) {
-        elevator.y = FLOOR_Y[3];
-        elevator.dir = 1;
-        elevator.doorState = "opening";
-        elevator.doorTimer = 0;
-      } else if (elevator.y >= FLOOR_Y[0]) {
-        elevator.y = FLOOR_Y[0];
-        elevator.dir = -1;
-        elevator.doorState = "opening";
-        elevator.doorTimer = 0;
-      } else if (nearFloor && Math.random() < dt * 1.4) {
-        elevator.doorState = "opening";
-        elevator.doorTimer = 0;
-      }
-    } else if (elevator.doorState === "opening") {
-      elevator.doorOpenProgress = Math.min(1, elevator.doorOpenProgress + dt * 3.2);
-      if (elevator.doorOpenProgress >= 1) {
-        elevator.doorState = "open";
-        elevator.doorTimer = 0.75;
-      }
-    } else if (elevator.doorState === "open") {
-      elevator.doorTimer -= dt;
-      if (elevator.doorTimer <= 0) {
-        elevator.doorState = "closing";
-      }
-    } else if (elevator.doorState === "closing") {
-      elevator.doorOpenProgress = Math.max(0, elevator.doorOpenProgress - dt * 3.2);
-      if (elevator.doorOpenProgress <= 0) {
-        elevator.doorState = "closed";
-      }
-    }
-// ... existing code ...
-    // Ladrão inteligente: foge para longe do policial, usa escadas e troca de andar para escapar
-    if (thief.turnCooldown > 0) {
-      thief.turnCooldown = Math.max(0, thief.turnCooldown - dt);
-    }
-    if (thief.escapeCooldown > 0) {
-      thief.escapeCooldown = Math.max(0, thief.escapeCooldown - dt);
-    }
-
-    const sameFloorAsPlayer = Math.abs(player.y - thief.y) < 22;
-    const distToPlayer = Math.abs(player.x - thief.x);
-
-    if (thief.ridingEscalator) {
-      const esc = thief.ridingEscalator;
-      const height = esc.yBottom - esc.yTop;
-      const dxEsc = esc.xEnd - esc.xStart;
-      thief.x += esc.climbDir * (thief.speed * 0.85) * dt;
-      const ratio = (thief.x - esc.xStart) / dxEsc;
-      if (ratio >= 1) {
-        thief.x = esc.xEnd + esc.climbDir * 12;
-        thief.y = esc.yTop;
-        thief.floorIdx = Math.min(FLOOR_Y.length - 1, esc.floorIdx + 1);
-        thief.dir = player.x > thief.x ? -1 : 1;
-        thief.ridingEscalator = null;
-        thief.escapeCooldown = 1.6;
-      } else {
-        thief.y = esc.yBottom - Math.max(0, ratio) * height;
-      }
-    } else {
-      // Quando o policial se aproxima, tenta fugir no sentido oposto ou buscar escada/andar
-      if (sameFloorAsPlayer && distToPlayer < 220 && thief.turnCooldown <= 0) {
-        if (thief.x < 140) {
-          thief.dir = 1;
-        } else if (thief.x > WORLD_WIDTH - 140) {
-          thief.dir = -1;
+        if (kind === "ball") {
+          obstacles.push({
+            type: "ball",
+            x: startX,
+            y: yFloor - 13,
+            r: 12,
+            vx: (fromLeft ? 1 : -1) * speed,
+            vy: -135,
+            floorY: yFloor
+          });
+        } else if (kind === "radio") {
+          obstacles.push({
+            type: "radio",
+            x: startX,
+            y: yFloor - 18,
+            w: 28,
+            h: 18,
+            vx: (fromLeft ? 1 : -1) * (speed * 0.9),
+            vy: 0,
+            floorY: yFloor
+          });
         } else {
-          thief.dir = player.x > thief.x ? -1 : 1;
-        }
-        thief.turnCooldown = 0.45;
-      }
-
-      // Tenta embarcar em escada próxima para mudar de andar e despistar o policial
-      if (thief.escapeCooldown <= 0 && (sameFloorAsPlayer || Math.random() < dt * 0.6)) {
-        const screenIdx = Math.max(0, Math.min(WORLD_SCREENS - 1, Math.floor(thief.x / canvas.width)));
-        if (thief.floorIdx < FLOOR_Y.length - 1) {
-          const upEsc = getEscalatorSegment(thief.floorIdx, screenIdx);
-          if (Math.abs(thief.x - upEsc.xStart) < 34 && Math.abs(thief.y - upEsc.yBottom) < 8) {
-            thief.ridingEscalator = upEsc;
-          }
+          obstacles.push({
+            type: "cart",
+            x: startX,
+            y: yFloor - 20,
+            w: 32,
+            h: 20,
+            vx: (fromLeft ? 1 : -1) * speed,
+            vy: 0,
+            floorY: yFloor
+          });
         }
       }
 
-      if (!thief.ridingEscalator) {
-        const boost = sameFloorAsPlayer && distToPlayer < 190 ? 1.14 : 1.0;
-        thief.x += thief.dir * thief.speed * boost * dt;
-
-        if (thief.x < 95) {
-          thief.x = 95;
-          thief.dir = 1;
-          if (thief.escapeCooldown <= 0) {
-            thief.floorIdx = (thief.floorIdx + 1) % FLOOR_Y.length;
-            thief.escapeCooldown = 1.2;
+      function findEscalatorToBoard(px, py, wantsDown = false) {
+        const escalators = getAllEscalators();
+        for (const esc of escalators) {
+          // Subir pela base da escada com tolerância ampla
+          if (!wantsDown && Math.abs(py - esc.yBottom) <= 16 && Math.abs(px - esc.xStart) <= 34) {
+            return { esc, mode: "up" };
           }
-        } else if (thief.x > WORLD_WIDTH - 95) {
-          thief.x = WORLD_WIDTH - 95;
-          thief.dir = -1;
-          if (thief.escapeCooldown <= 0) {
-            thief.floorIdx = (thief.floorIdx + FLOOR_Y.length - 1) % FLOOR_Y.length;
-            thief.escapeCooldown = 1.2;
+          // Descer pelo topo da escada ao segurar para baixo ou encostar no topo
+          if (wantsDown && Math.abs(py - esc.yTop) <= 16 && Math.abs(px - esc.xEnd) <= 34) {
+            return { esc, mode: "down" };
           }
         }
-
-        // Também pode pegar carona no elevador central quando as portas estão abertas
-        if (
-          elevator.doorOpenProgress > 0.55 &&
-          Math.abs(thief.x - (elevator.x + elevator.w * 0.5)) < 26 &&
-          Math.abs(thief.y - elevator.y) < 14 &&
-          thief.escapeCooldown <= 0
-        ) {
-          thief.y = elevator.y;
-          const nextFloor = Math.max(0, Math.min(FLOOR_Y.length - 1, thief.floorIdx + elevator.dir));
-          if (nextFloor !== thief.floorIdx) {
-            thief.floorIdx = nextFloor;
-            thief.escapeCooldown = 1.5;
-          }
-        } else {
-          thief.y = FLOOR_Y[thief.floorIdx];
-        }
+        return null;
       }
-    }
 
-    thief.animTime += dt * 10;
+      function handleObstacleHit(reasonText) {
 // ... existing code ...
-    // Elevador com portas deslizantes que abrem e fecham
-    const centerX = elevator.x + elevator.w * 0.5;
-    const halfDoor = (elevator.w * 0.5 - 3) * (1 - elevator.doorOpenProgress);
-    ctx.fillStyle = "rgba(0, 245, 212, 0.16)";
-    ctx.fillRect(elevator.x + 2, elevator.y - 26, elevator.w - 4, 24);
-    ctx.fillStyle = t.accent;
-    ctx.fillRect(elevator.x, elevator.y - 4, elevator.w, 8);
-    ctx.fillStyle = "#e2e8f0";
-    ctx.fillRect(centerX - halfDoor, elevator.y - 26, halfDoor, 22);
-    ctx.fillRect(centerX, elevator.y - 26, halfDoor, 22);
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(elevator.x, elevator.y - 4, elevator.w, 8);
+        if (player.ridingEscalator) {
+          const { esc, mode } = player.ridingEscalator;
+          player.ducking = false;
+          player.h = player.normalH;
+          player.grounded = true;
+          player.vy = 0;
+
+          const height = esc.yBottom - esc.yTop;
+          const dxEsc = esc.xEnd - esc.xStart;
+          const moveSign = mode === "up" ? esc.climbDir : -esc.climbDir;
+          const speedFactor = dirX === moveSign ? 1.25 : dirX === -moveSign ? 0.5 : 1.0;
+          player.x += moveSign * levelCfg.escalatorClimbSpeed * speedFactor * dt;
+
+          const ratio = (player.x - esc.xStart) / dxEsc;
+          if (ratio >= 1) {
+            player.x = esc.xEnd + esc.climbDir * 14;
+            player.y = esc.yTop;
+            player.ridingEscalator = null;
+            player.escalatorExitCooldown = 0.35;
+          } else if (ratio <= 0) {
+            player.x = esc.xStart - esc.climbDir * 14;
+            player.y = esc.yBottom;
+            player.ridingEscalator = null;
+            player.escalatorExitCooldown = 0.35;
+          } else {
+            player.y = esc.yBottom - ratio * height;
+          }
+
+          player.animTime += dt * 10;
+        } else {
+          player.ducking = wantsDuck && player.grounded;
+          player.h = player.ducking ? player.duckH : player.normalH;
+
+          if (dirX !== 0) {
+            player.vx = dirX * levelCfg.playerSpeed * (player.ducking ? 0.65 : 1.0);
+            player.animTime += dt * 11;
+          } else {
+            player.vx = 0;
+            player.animTime = 0;
+          }
+
+          if (keys.jumpPressed) {
+            keys.jumpPressed = false;
+            if (player.grounded) {
+              player.vy = -420;
+              player.grounded = false;
+              player.ducking = false;
+              player.h = player.normalH;
+              playTone(320, 0.11, "square", 0.06, 620);
+            }
+          } else {
+            keys.jumpPressed = false;
+          }
+
+          player.x += player.vx * dt;
+          player.x = Math.max(40, Math.min(WORLD_WIDTH - 40, player.x));
+
+          const prevY = player.y;
+          player.vy += 1140 * dt;
+          player.y += player.vy * dt;
+
+          let landed = false;
+
+          if (player.vy >= 0) {
+            for (let i = 0; i < FLOOR_Y.length; i++) {
+              const fy = FLOOR_Y[i];
+              const canDropThrough = i > 0 && wantsDuck;
+              if (!canDropThrough && prevY <= fy + 8 && player.y >= fy) {
+                player.y = fy;
+                player.vy = 0;
+                landed = true;
+                break;
+              }
+            }
+          }
+
+          if (
+            player.vy >= 0 &&
+            Math.abs(player.x - (elevator.x + elevator.w / 2)) <= elevator.w * 0.65 &&
+            prevY <= elevator.y + 10 &&
+            player.y >= elevator.y
+          ) {
+            player.y = elevator.y;
+            player.vy = 0;
+            landed = true;
+          }
+
+          if (player.y > FLOOR_Y[0]) {
+            player.y = FLOOR_Y[0];
+            player.vy = 0;
+            landed = true;
+          }
+
+          player.grounded = landed;
+
+          if (player.grounded && player.escalatorExitCooldown <= 0) {
+            const boardUp = findEscalatorToBoard(player.x, player.y, false);
+            const boardDown = wantsDuck ? findEscalatorToBoard(player.x, player.y, true) : null;
+            if (boardDown) {
+              player.ridingEscalator = boardDown;
+              player.ducking = false;
+              player.h = player.normalH;
+            } else if (boardUp && (dirX === boardUp.esc.climbDir || dirX === 0)) {
+              player.ridingEscalator = boardUp;
+            }
+          }
+        }
+// ... existing code ...
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const ob = obstacles[i];
+          ob.x += ob.vx * dt;
+
+          if (ob.type === "ball") {
+            ob.vy += 620 * dt;
+            ob.y += ob.vy * dt;
+            if (ob.y >= ob.floorY - ob.r) {
+              ob.y = ob.floorY - ob.r;
+              ob.vy = -190;
+            }
+          }
+
+          // Só causa dano quando o obstáculo já entrou na área visível da tela
+          const onScreen = ob.x > cameraX + 8 && ob.x < cameraX + canvas.width - 8;
+          let hit = false;
+          if (onScreen) {
+            if (ob.type === "ball") {
+              const closestX = Math.max(player.x - player.w / 2, Math.min(ob.x, player.x + player.w / 2));
+              const closestY = Math.max(pTop, Math.min(ob.y, player.y));
+              hit = (ob.x - closestX) ** 2 + (ob.y - closestY) ** 2 < (ob.r - 2) ** 2;
+            } else {
+              const obLeft = ob.x - ob.w / 2 + 4;
+              const obRight = ob.x + ob.w / 2 - 4;
+              const obTop = ob.y;
+              const obBottom = ob.y + ob.h;
+              hit =
+                player.x + player.w / 2 - 4 > obLeft &&
+                player.x - player.w / 2 + 4 < obRight &&
+                player.y > obTop + 3 &&
+                pTop < obBottom - 3;
+            }
+          }
+
+          if (hit) {
 // ... existing code ...
