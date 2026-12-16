@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Polícia e Ladrão — Keystone Kapers (100 Fases)</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="badge">ATARI REMIX</span>
+        <h1>POLÍCIA &amp; LADRÃO</h1>
+      </div>
+
+      <div class="hud">
+        <div class="hud-item">
+          <span class="label">FASE</span>
+          <span id="hud-level" class="value">1/100</span>
+        </div>
+        <div class="hud-item">
+          <span class="label">PONTOS</span>
+          <span id="hud-score" class="value">000000</span>
+        </div>
+        <div class="hud-item">
+          <span class="label">RECORDE</span>
+          <span id="hud-high" class="value">000000</span>
+        </div>
+        <div class="hud-item">
+          <span class="label">VIDAS</span>
+          <span id="hud-lives" class="value">♥♥♥</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="btn-levels" class="btn btn-ghost" type="button" title="Seletor de 100 Fases">🗺️ Fases</button>
+        <button id="btn-sound" class="btn btn-ghost" type="button" title="Som ligado/desligado">🔊 Som</button>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <div id="theme-banner" class="theme-banner">FASES 1–10 • SHOPPING CLÁSSICO</div>
+
+      <div class="canvas-container">
+        <canvas id="gameCanvas" width="960" height="540"></canvas>
+
+        <!-- Overlay de Vitória de Fase / Game Over -->
+        <div id="status-overlay" class="overlay hidden">
+          <div class="card compact">
+            <h2 id="status-title">FASE CONCLUÍDA!</h2>
+            <p id="status-desc" class="subtitle">Prepare-se para o próximo andar do shopping.</p>
+            <div class="status-buttons">
+              <button id="btn-next-action" class="btn btn-cta" type="button">Próxima Fase</button>
+              <button id="btn-restart" class="btn btn-secondary" type="button">Reiniciar Fase</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Seletor de 100 Fases -->
+        <div id="levels-overlay" class="overlay hidden">
+          <div class="card wide">
+            <div class="modal-head">
+              <h2>SELETOR DE FASES (1 A 100)</h2>
+              <button id="btn-close-levels" class="btn btn-ghost small" type="button">✕ Fechar</button>
+            </div>
+            <p class="subtitle">
+              Cada 10 fases muda o tema visual e aumenta a velocidade. Fases desbloqueadas até a fase <strong id="unlocked-label">1</strong>.
+            </p>
+            <div id="levels-grid" class="levels-grid"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controles Mobile Multi-Touch Deslizantes -->
+      <section class="touch-controls" aria-label="Controles de toque">
+        <div id="move-pad" class="move-pad">
+          <button id="btn-left" class="touch-btn dir-btn" type="button" aria-label="Correr para esquerda">
+            <span>◀</span>
+            <small>ESQ</small>
+          </button>
+          <div class="pad-hint">DESLIZE</div>
+          <button id="btn-right" class="touch-btn dir-btn" type="button" aria-label="Correr para direita">
+            <span>▶</span>
+            <small>DIR</small>
+          </button>
+        </div>
+
+        <div class="action-pad">
+          <button id="btn-duck" class="touch-btn act-btn duck-btn" type="button" aria-label="Abaixar">
+            <span>▼</span>
+            <small>ABAIXAR</small>
+          </button>
+          <button id="btn-jump" class="touch-btn act-btn jump-btn" type="button" aria-label="Pular">
+            <span>▲</span>
+            <small>PULAR</small>
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
