@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Polícia e Ladrão — 100 Fases</title>
   <style>
-    /* Design tokens e layout principal responsivo */
     :root {
       --bg-dark: #070b16;
       --panel: #11192e;
@@ -446,7 +445,6 @@
       <div class="canvas-container">
         <canvas id="gameCanvas" width="960" height="540"></canvas>
 
-        <!-- Overlay de Vitória de Fase / Game Over / 100 Fases -->
         <div id="status-overlay" class="overlay hidden">
           <div class="card compact">
             <h2 id="status-title">LADRÃO CAPTURADO!</h2>
@@ -458,7 +456,6 @@
           </div>
         </div>
 
-        <!-- Seletor de 100 Fases -->
         <div id="levels-overlay" class="overlay hidden">
           <div class="card wide">
             <div class="modal-head">
@@ -466,14 +463,13 @@
               <button id="btn-close-levels" class="btn btn-ghost small" type="button">Fechar</button>
             </div>
             <p class="subtitle">
-              100 fases com escadas alternadas, elevador central com portas e radar inferior. Desbloqueadas até a fase <strong id="unlocked-label">1</strong>.
+              100 fases com escadas alternadas, elevador com transporte real e radar inferior. Desbloqueadas até a fase <strong id="unlocked-label">1</strong>.
             </p>
             <div id="levels-grid" class="levels-grid"></div>
           </div>
         </div>
       </div>
 
-      <!-- Controles Mobile Multi-Touch Deslizantes -->
       <section class="touch-controls" aria-label="Controles de toque">
         <div id="move-pad" class="move-pad">
           <button id="btn-left" class="touch-btn dir-btn" type="button" aria-label="Correr para esquerda">
@@ -503,12 +499,11 @@
 
   <script>
     (() => {
-      // Constantes globais do jogo
       const TOTAL_LEVELS = 100;
       const INITIAL_LIVES = 50;
       const STORAGE_KEYS = {
-        unlocked: "pk_100_unlocked_v6",
-        highScore: "pk_100_highscore_v6"
+        unlocked: "pk_100_unlocked_v8",
+        highScore: "pk_100_highscore_v8"
       };
 
       const THEMES = [
@@ -552,7 +547,6 @@
       const btnDuck = document.getElementById("btn-duck");
       const btnJump = document.getElementById("btn-jump");
 
-      // Áudio sintetizado retro via Web Audio API
       let audioCtx = null;
       let soundEnabled = true;
 
@@ -584,7 +578,6 @@
         } catch (_) {}
       }
 
-      // Carrega progresso salvo com segurança
       let unlockedLevel = 1;
       let highScore = 0;
       try {
@@ -633,17 +626,17 @@
           allowRadio: pattern.allowRadio,
           allowCart: pattern.allowCart,
           escalatorsOnRightAtBase,
-          elevatorX: canvas.width + canvas.width * 0.5 - 26,
+          elevatorX: canvas.width + canvas.width * 0.5 - 32,
           elevatorStartRatio: 0.15 + rand() * 0.7,
           elevatorStartDir: rand() < 0.5 ? -1 : 1,
           thiefStartFloor: 1 + ((lvl + Math.floor(rand() * 3)) % 3),
           thiefStartX: 380 + Math.floor(rand() * (WORLD_WIDTH - 760)),
-          playerSpeed: 235 + progress * 75,
+          playerSpeed: 245 + progress * 75,
           thiefSpeed: 185 + progress * 85,
-          obstacleInterval: Math.max(0.95, 2.35 - progress * 1.15),
-          obstacleSpeed: 150 + progress * 135,
-          elevatorSpeed: 68 + progress * 55,
-          escalatorClimbSpeed: 88 + progress * 32,
+          obstacleInterval: Math.max(1.1, 2.5 - progress * 1.15),
+          obstacleSpeed: 145 + progress * 120,
+          elevatorSpeed: 76 + progress * 48,
+          escalatorClimbSpeed: 92 + progress * 32,
           timeLimit
         };
       }
@@ -652,9 +645,11 @@
       let score = 0;
       let lives = INITIAL_LIVES;
       let timeLeft = 50;
+      let hudSyncTimer = 0;
       let cameraX = 0;
       let gameState = "playing";
       let introBannerTimer = 1.15;
+      let introBannerText = "";
       let levelCfg = getLevelConfig(1);
 
       const player = {
@@ -667,6 +662,7 @@
         normalH: 42,
         duckH: 22,
         grounded: true,
+        onElevator: false,
         ducking: false,
         facing: -1,
         animTime: 0,
@@ -683,15 +679,16 @@
         speed: 185,
         animTime: 0,
         turnCooldown: 0,
-        escapeCooldown: 0,
+        escapeCooldown: 1.2,
         ridingEscalator: null
       };
 
       const elevator = {
-        x: canvas.width + canvas.width * 0.5 - 26,
-        w: 52,
+        x: canvas.width + canvas.width * 0.5 - 32,
+        w: 64,
         h: 10,
         y: FLOOR_Y[1],
+        prevY: FLOOR_Y[1],
         dir: 1,
         doorOpenProgress: 0,
         doorTimer: 0,
@@ -700,7 +697,7 @@
 
       let obstacles = [];
       let lootItems = [];
-      let obstacleTimer = 0.9;
+      let obstacleTimer = 1.0;
 
       const keys = { left: false, right: false, down: false, jumpPressed: false };
       const touchState = { left: false, right: false, down: false, jump: false };
@@ -822,7 +819,6 @@
         )}S • ${levelCfg.patternLabel}`;
       }
 
-      // Escadas rolantes diagonais alternadas entre os lados de cada andar
       function getEscalatorSegment(floorIdx, screenIdx) {
         const screenLeft = screenIdx * canvas.width;
         const goesRight = levelCfg.escalatorsOnRightAtBase ? floorIdx % 2 === 0 : floorIdx % 2 === 1;
@@ -860,14 +856,16 @@
         }
 
         timeLeft = levelCfg.timeLimit;
+        hudSyncTimer = 0;
         player.x = canvas.width + 440;
         player.y = FLOOR_Y[0];
         player.vx = 0;
         player.vy = 0;
         player.grounded = true;
+        player.onElevator = false;
         player.ducking = false;
         player.facing = -1;
-        player.invuln = 1.0;
+        player.invuln = 0.85;
         player.ridingEscalator = null;
         player.escalatorExitCooldown = 0;
 
@@ -886,13 +884,14 @@
         elevator.x = levelCfg.elevatorX;
         const span = FLOOR_Y[0] - FLOOR_Y[3];
         elevator.y = FLOOR_Y[3] + span * levelCfg.elevatorStartRatio;
+        elevator.prevY = elevator.y;
         elevator.dir = levelCfg.elevatorStartDir;
         elevator.doorOpenProgress = 0;
         elevator.doorTimer = 0;
         elevator.doorState = "closed";
 
         obstacles = [];
-        obstacleTimer = 0.9;
+        obstacleTimer = 1.0;
 
         lootItems = [];
         const rand = seededRandom(currentLevel * 31337 + 99);
@@ -913,12 +912,13 @@
         updateHud();
       }
 
-      function startLevel(lvl, resetRunStats = false) {
+      function startLevel(lvl, resetRunStats = false, customBanner = "") {
         setupLevel(lvl, resetRunStats);
         statusOverlay.classList.add("hidden");
         levelsOverlay.classList.add("hidden");
         gameState = "playing";
-        introBannerTimer = 1.1;
+        introBannerText = customBanner;
+        introBannerTimer = customBanner ? 1.35 : 1.1;
         playTone(440, 0.11, "square", 0.06, 660);
       }
 
@@ -930,30 +930,34 @@
         statusOverlay.classList.remove("hidden");
       }
 
-      // Obstáculos surgem fora da borda da tela para entrar suavemente
+      // Nasce fora da borda real da câmera
       function spawnObstacle() {
         const floorIdx = Math.floor(Math.random() * 3) + 1;
         const yFloor = FLOOR_Y[floorIdx];
-        const screenIdx = Math.max(0, Math.min(WORLD_SCREENS - 1, Math.floor(player.x / canvas.width)));
-        const screenLeft = screenIdx * canvas.width;
         const fromLeft = Math.random() < 0.5;
-        const startX = fromLeft ? screenLeft - 36 : screenLeft + canvas.width + 36;
+        const startX = fromLeft ? cameraX - 42 : cameraX + canvas.width + 42;
+
+        if (startX < 40 || startX > WORLD_WIDTH - 40) return;
 
         const choices = [];
         if (levelCfg.allowBall) choices.push("ball");
         if (levelCfg.allowRadio) choices.push("radio");
         if (levelCfg.allowCart) choices.push("cart");
         const kind = choices[Math.floor(Math.random() * choices.length)] || "ball";
-        const speed = Math.min(levelCfg.obstacleSpeed, 215);
+        const speed = Math.min(levelCfg.obstacleSpeed, 210);
 
         if (kind === "ball") {
+          const ballKinds = ["basketball", "volleyball", "soccer"];
+          const ballKind = ballKinds[Math.floor(Math.random() * ballKinds.length)];
           obstacles.push({
             type: "ball",
+            ballKind,
             x: startX,
-            y: yFloor - 13,
-            r: 12,
+            y: yFloor - 14,
+            r: 13,
+            angle: 0,
             vx: (fromLeft ? 1 : -1) * speed,
-            vy: -135,
+            vy: -150,
             floorY: yFloor
           });
         } else if (kind === "radio") {
@@ -971,9 +975,9 @@
           obstacles.push({
             type: "cart",
             x: startX,
-            y: yFloor - 20,
-            w: 32,
-            h: 20,
+            y: yFloor - 26,
+            w: 38,
+            h: 26,
             vx: (fromLeft ? 1 : -1) * speed,
             vy: 0,
             floorY: yFloor
@@ -994,6 +998,7 @@
         return null;
       }
 
+      // Ao tocar em qualquer obstáculo (bola, carrinho ou rádio), a fase reinicia diretamente
       function handleObstacleHit(reasonText) {
         if (player.invuln > 0 || gameState !== "playing") return;
         lives -= 1;
@@ -1011,14 +1016,15 @@
             "retry_level"
           );
         } else {
-          player.invuln = 1.35;
-          player.ridingEscalator = null;
-          player.escalatorExitCooldown = 0.25;
+          startLevel(currentLevel, false, `ATINGIDO! FASE ${currentLevel} REINICIADA!`);
         }
       }
 
       function update(dt) {
-        if (gameState !== "playing") return;
+        if (gameState !== "playing") {
+          keys.jumpPressed = false;
+          return;
+        }
 
         if (introBannerTimer > 0) {
           introBannerTimer = Math.max(0, introBannerTimer - dt);
@@ -1033,9 +1039,15 @@
         }
 
         timeLeft -= dt;
-        updateHud();
+        hudSyncTimer += dt;
+        if (hudSyncTimer >= 0.12) {
+          hudSyncTimer = 0;
+          updateHud();
+        }
 
         if (timeLeft <= 0) {
+          timeLeft = 0;
+          updateHud();
           lives = Math.max(1, lives - 1);
           updateHud();
           playTone(180, 0.26, "sawtooth", 0.08, 75);
@@ -1061,7 +1073,47 @@
           player.facing = dirX;
         }
 
+        elevator.prevY = elevator.y;
+        const nearFloor = FLOOR_Y.some((fy) => Math.abs(elevator.y - fy) < 5);
+
+        if (elevator.doorState === "closed") {
+          elevator.y += elevator.dir * levelCfg.elevatorSpeed * dt;
+          if (elevator.y <= FLOOR_Y[3]) {
+            elevator.y = FLOOR_Y[3];
+            elevator.dir = 1;
+            elevator.doorState = "opening";
+            elevator.doorTimer = 0;
+          } else if (elevator.y >= FLOOR_Y[0]) {
+            elevator.y = FLOOR_Y[0];
+            elevator.dir = -1;
+            elevator.doorState = "opening";
+            elevator.doorTimer = 0;
+          } else if (nearFloor && Math.random() < dt * 1.1) {
+            elevator.doorState = "opening";
+            elevator.doorTimer = 0;
+          }
+        } else if (elevator.doorState === "opening") {
+          elevator.doorOpenProgress = Math.min(1, elevator.doorOpenProgress + dt * 3.4);
+          if (elevator.doorOpenProgress >= 1) {
+            elevator.doorState = "open";
+            elevator.doorTimer = 0.85;
+          }
+        } else if (elevator.doorState === "open") {
+          elevator.doorTimer -= dt;
+          if (elevator.doorTimer <= 0) {
+            elevator.doorState = "closing";
+          }
+        } else if (elevator.doorState === "closing") {
+          elevator.doorOpenProgress = Math.max(0, elevator.doorOpenProgress - dt * 3.4);
+          if (elevator.doorOpenProgress <= 0) {
+            elevator.doorState = "closed";
+          }
+        }
+
+        const elevatorDeltaY = elevator.y - elevator.prevY;
+
         if (player.ridingEscalator) {
+          player.onElevator = false;
           const { esc, mode } = player.ridingEscalator;
           player.ducking = false;
           player.h = player.normalH;
@@ -1091,6 +1143,17 @@
 
           player.animTime += dt * 10;
         } else {
+          if (player.onElevator) {
+            const onCabX = Math.abs(player.x - (elevator.x + elevator.w * 0.5)) <= elevator.w * 0.52;
+            if (onCabX && !wantsDuck) {
+              player.y += elevatorDeltaY;
+              player.vy = 0;
+              player.grounded = true;
+            } else {
+              player.onElevator = false;
+            }
+          }
+
           player.ducking = wantsDuck && player.grounded;
           player.h = player.ducking ? player.duckH : player.normalH;
 
@@ -1105,58 +1168,59 @@
           if (keys.jumpPressed) {
             keys.jumpPressed = false;
             if (player.grounded) {
-              player.vy = -420;
+              player.vy = -425;
               player.grounded = false;
+              player.onElevator = false;
               player.ducking = false;
               player.h = player.normalH;
               playTone(320, 0.11, "square", 0.06, 620);
             }
-          } else {
-            keys.jumpPressed = false;
           }
 
           player.x += player.vx * dt;
           player.x = Math.max(40, Math.min(WORLD_WIDTH - 40, player.x));
 
           const prevY = player.y;
-          player.vy += 1140 * dt;
-          player.y += player.vy * dt;
-
-          let landed = false;
-
-          if (player.vy >= 0) {
-            for (let i = 0; i < FLOOR_Y.length; i++) {
-              const fy = FLOOR_Y[i];
-              const canDropThrough = i > 0 && wantsDuck;
-              if (!canDropThrough && prevY <= fy + 8 && player.y >= fy) {
-                player.y = fy;
-                player.vy = 0;
-                landed = true;
-                break;
-              }
-            }
+          if (!player.onElevator) {
+            player.vy += 1140 * dt;
+            player.y += player.vy * dt;
           }
 
-          if (
-            player.vy >= 0 &&
-            Math.abs(player.x - (elevator.x + elevator.w / 2)) <= elevator.w * 0.65 &&
-            prevY <= elevator.y + 10 &&
-            player.y >= elevator.y
-          ) {
-            player.y = elevator.y;
-            player.vy = 0;
-            landed = true;
+          let landed = player.onElevator;
+
+          if (!player.onElevator && player.vy >= 0) {
+            const overElevator = Math.abs(player.x - (elevator.x + elevator.w * 0.5)) <= elevator.w * 0.52;
+            if (overElevator && prevY <= elevator.prevY + 12 && player.y >= elevator.y - 2) {
+              player.y = elevator.y;
+              player.vy = 0;
+              player.onElevator = true;
+              landed = true;
+            }
+
+            if (!landed) {
+              for (let i = 0; i < FLOOR_Y.length; i++) {
+                const fy = FLOOR_Y[i];
+                const canDropThrough = i > 0 && wantsDuck;
+                if (!canDropThrough && prevY <= fy + 8 && player.y >= fy) {
+                  player.y = fy;
+                  player.vy = 0;
+                  landed = true;
+                  break;
+                }
+              }
+            }
           }
 
           if (player.y > FLOOR_Y[0]) {
             player.y = FLOOR_Y[0];
             player.vy = 0;
+            player.onElevator = false;
             landed = true;
           }
 
           player.grounded = landed;
 
-          if (player.grounded && player.escalatorExitCooldown <= 0) {
+          if (player.grounded && !player.onElevator && player.escalatorExitCooldown <= 0) {
             const boardUp = findEscalatorToBoard(player.x, player.y, false);
             const boardDown = wantsDuck ? findEscalatorToBoard(player.x, player.y, true) : null;
             if (boardDown) {
@@ -1172,49 +1236,8 @@
         const targetCamX = Math.max(0, Math.min(WORLD_WIDTH - canvas.width, player.x - canvas.width * 0.45));
         cameraX += (targetCamX - cameraX) * Math.min(1, dt * 8.5);
 
-        // Elevador central com portas que abrem e fecham
-        const nearFloor = FLOOR_Y.some((fy) => Math.abs(elevator.y - fy) < 6);
-        if (elevator.doorState === "closed") {
-          elevator.y += elevator.dir * levelCfg.elevatorSpeed * dt;
-          if (elevator.y <= FLOOR_Y[3]) {
-            elevator.y = FLOOR_Y[3];
-            elevator.dir = 1;
-            elevator.doorState = "opening";
-            elevator.doorTimer = 0;
-          } else if (elevator.y >= FLOOR_Y[0]) {
-            elevator.y = FLOOR_Y[0];
-            elevator.dir = -1;
-            elevator.doorState = "opening";
-            elevator.doorTimer = 0;
-          } else if (nearFloor && Math.random() < dt * 1.4) {
-            elevator.doorState = "opening";
-            elevator.doorTimer = 0;
-          }
-        } else if (elevator.doorState === "opening") {
-          elevator.doorOpenProgress = Math.min(1, elevator.doorOpenProgress + dt * 3.2);
-          if (elevator.doorOpenProgress >= 1) {
-            elevator.doorState = "open";
-            elevator.doorTimer = 0.75;
-          }
-        } else if (elevator.doorState === "open") {
-          elevator.doorTimer -= dt;
-          if (elevator.doorTimer <= 0) {
-            elevator.doorState = "closing";
-          }
-        } else if (elevator.doorState === "closing") {
-          elevator.doorOpenProgress = Math.max(0, elevator.doorOpenProgress - dt * 3.2);
-          if (elevator.doorOpenProgress <= 0) {
-            elevator.doorState = "closed";
-          }
-        }
-
-        // Fuga do ladrão pelos andares, escadas e elevador
-        if (thief.turnCooldown > 0) {
-          thief.turnCooldown = Math.max(0, thief.turnCooldown - dt);
-        }
-        if (thief.escapeCooldown > 0) {
-          thief.escapeCooldown = Math.max(0, thief.escapeCooldown - dt);
-        }
+        if (thief.turnCooldown > 0) thief.turnCooldown = Math.max(0, thief.turnCooldown - dt);
+        if (thief.escapeCooldown > 0) thief.escapeCooldown = Math.max(0, thief.escapeCooldown - dt);
 
         const sameFloorAsPlayer = Math.abs(player.y - thief.y) < 22;
         const distToPlayer = Math.abs(player.x - thief.x);
@@ -1237,13 +1260,9 @@
           }
         } else {
           if (sameFloorAsPlayer && distToPlayer < 220 && thief.turnCooldown <= 0) {
-            if (thief.x < 140) {
-              thief.dir = 1;
-            } else if (thief.x > WORLD_WIDTH - 140) {
-              thief.dir = -1;
-            } else {
-              thief.dir = player.x > thief.x ? -1 : 1;
-            }
+            if (thief.x < 140) thief.dir = 1;
+            else if (thief.x > WORLD_WIDTH - 140) thief.dir = -1;
+            else thief.dir = player.x > thief.x ? -1 : 1;
             thief.turnCooldown = 0.45;
           }
 
@@ -1279,7 +1298,7 @@
 
             if (
               elevator.doorOpenProgress > 0.55 &&
-              Math.abs(thief.x - (elevator.x + elevator.w * 0.5)) < 26 &&
+              Math.abs(thief.x - (elevator.x + elevator.w * 0.5)) < 28 &&
               Math.abs(thief.y - elevator.y) < 14 &&
               thief.escapeCooldown <= 0
             ) {
@@ -1297,7 +1316,6 @@
 
         thief.animTime += dt * 10;
 
-        // Captura do ladrão
         const pTop = player.y - player.h;
         const tTop = thief.y - 42;
         if (Math.abs(player.x - thief.x) < 22 && player.y > tTop + 8 && pTop < thief.y - 6) {
@@ -1332,7 +1350,6 @@
           return;
         }
 
-        // Atualização de obstáculos
         obstacleTimer -= dt;
         if (obstacleTimer <= 0) {
           spawnObstacle();
@@ -1344,17 +1361,18 @@
           ob.x += ob.vx * dt;
 
           if (ob.type === "ball") {
+            ob.angle += (ob.vx * dt) / ob.r;
             ob.vy += 620 * dt;
             ob.y += ob.vy * dt;
             if (ob.y >= ob.floorY - ob.r) {
               ob.y = ob.floorY - ob.r;
-              ob.vy = -190;
+              ob.vy = -205;
             }
           }
 
-          const onScreen = ob.x > cameraX + 8 && ob.x < cameraX + canvas.width - 8;
+          const onScreen = ob.x > cameraX + 12 && ob.x < cameraX + canvas.width - 12;
           let hit = false;
-          if (onScreen) {
+          if (onScreen && player.invuln <= 0) {
             if (ob.type === "ball") {
               const closestX = Math.max(player.x - player.w / 2, Math.min(ob.x, player.x + player.w / 2));
               const closestY = Math.max(pTop, Math.min(ob.y, player.y));
@@ -1362,28 +1380,27 @@
             } else {
               const obLeft = ob.x - ob.w / 2 + 4;
               const obRight = ob.x + ob.w / 2 - 4;
-              const obTop = ob.y;
+              const obTop = ob.y + 3;
               const obBottom = ob.y + ob.h;
               hit =
                 player.x + player.w / 2 - 4 > obLeft &&
                 player.x - player.w / 2 + 4 < obRight &&
-                player.y > obTop + 3 &&
+                player.y > obTop &&
                 pTop < obBottom - 3;
             }
           }
 
           if (hit) {
             obstacles.splice(i, 1);
-            handleObstacleHit("Desvie ou pule sobre os obstáculos!");
+            handleObstacleHit("Desvie ou pule sobre as bolas e carrinhos!");
             return;
           }
 
-          if (ob.x < -140 || ob.x > WORLD_WIDTH + 140) {
+          if (ob.x < cameraX - 160 || ob.x > cameraX + canvas.width + 160) {
             obstacles.splice(i, 1);
           }
         }
 
-        // Coleta de maletas
         for (const item of lootItems) {
           if (item.collected) continue;
           const midPlayerY = player.y - player.h * 0.5;
@@ -1394,6 +1411,184 @@
             playTone(760, 0.07, "triangle", 0.05, 1020);
           }
         }
+      }
+
+      // Desenha bolas de basquete, vôlei e futebol girando
+      function drawBall(x, y, r, angle, kind) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+
+        if (kind === "basketball") {
+          ctx.fillStyle = "#f97316";
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = "#1f1209";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(-r, 0);
+          ctx.lineTo(r, 0);
+          ctx.moveTo(0, -r);
+          ctx.lineTo(0, r);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(-r * 0.65, 0, r * 0.72, -0.85, 0.85);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(r * 0.65, 0, r * 0.72, Math.PI - 0.85, Math.PI + 0.85);
+          ctx.stroke();
+        } else if (kind === "volleyball") {
+          ctx.fillStyle = "#fef08a";
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Faixa azul
+          ctx.fillStyle = "#2563eb";
+          ctx.beginPath();
+          ctx.arc(0, 0, r, -0.35, 0.85);
+          ctx.lineTo(0, 0);
+          ctx.closePath();
+          ctx.fill();
+
+          // Faixa branca
+          ctx.fillStyle = "#f8fafc";
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 2.1, 3.25);
+          ctx.lineTo(0, 0);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = "#1e293b";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(-r, 0);
+          ctx.quadraticCurveTo(0, -r * 0.4, r, 0);
+          ctx.stroke();
+        } else {
+          // Futebol
+          ctx.fillStyle = "#f8fafc";
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#0f172a";
+          // Pentágono central
+          ctx.beginPath();
+          for (let k = 0; k < 5; k++) {
+            const a = (k * Math.PI * 2) / 5 - Math.PI / 2;
+            const px = Math.cos(a) * (r * 0.38);
+            const py = Math.sin(a) * (r * 0.38);
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+
+          // Gomos laterais
+          for (let k = 0; k < 5; k++) {
+            const a = (k * Math.PI * 2) / 5 - Math.PI / 2;
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * (r * 0.88), Math.sin(a) * (r * 0.88), r * 0.28, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Borda + brilho sutil
+        ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.rotate(-angle);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+        ctx.beginPath();
+        ctx.arc(-r * 0.32, -r * 0.32, r * 0.24, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // Carrinho de compras detalhado
+      function drawShoppingCart(x, y, w, h, dir) {
+        ctx.save();
+        ctx.translate(x, y);
+        if (dir < 0) ctx.scale(-1, 1);
+
+        const left = -w / 2;
+        const bottom = h;
+
+        // Base / chassi inferior
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(left + 4, bottom - 6);
+        ctx.lineTo(left + w - 4, bottom - 6);
+        ctx.stroke();
+
+        // Cabo e haste da alça
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(left + 6, bottom - 6);
+        ctx.lineTo(left + 2, 4);
+        ctx.lineTo(left - 2, 2);
+        ctx.stroke();
+
+        // Pegador vermelho da alça
+        ctx.strokeStyle = "#ef4444";
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(left - 3, 2);
+        ctx.lineTo(left + 5, 2);
+        ctx.stroke();
+
+        // Cesto aramado
+        ctx.fillStyle = "rgba(203, 213, 225, 0.25)";
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(left + 5, 5);
+        ctx.lineTo(left + w - 2, 7);
+        ctx.lineTo(left + w - 6, bottom - 8);
+        ctx.lineTo(left + 8, bottom - 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Grade do cesto
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.78)";
+        ctx.lineWidth = 1;
+        for (let gx = left + 11; gx < left + w - 6; gx += 6) {
+          ctx.beginPath();
+          ctx.moveTo(gx, 6);
+          ctx.lineTo(gx, bottom - 8);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.moveTo(left + 6, 11);
+        ctx.lineTo(left + w - 4, 12);
+        ctx.stroke();
+
+        // Rodinhas
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "#f8fafc";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(left + 10, bottom - 3, 3.6, 0, Math.PI * 2);
+        ctx.arc(left + w - 9, bottom - 3, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
       }
 
       function drawCharacter(screenX, y, h, facing, animTime, role, isDucking) {
@@ -1519,19 +1714,19 @@
         const alpha = Math.min(1, introBannerTimer / 0.4);
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.fillStyle = "rgba(7, 11, 22, 0.84)";
+        ctx.fillStyle = "rgba(7, 11, 22, 0.88)";
         ctx.beginPath();
-        ctx.roundRect(canvas.width * 0.5 - 220, 22, 440, 48, 12);
+        ctx.roundRect(canvas.width * 0.5 - 230, 22, 460, 48, 12);
         ctx.fill();
-        ctx.strokeStyle = levelCfg.theme.trim;
+        ctx.strokeStyle = introBannerText ? "#ff006e" : levelCfg.theme.trim;
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        ctx.fillStyle = "#ffbe0b";
+        ctx.fillStyle = introBannerText ? "#ffbe0b" : "#ffbe0b";
         ctx.font = "900 18px sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(
-          `FASE ${currentLevel} • ${Math.ceil(timeLeft)}S • PEGUE O LADRÃO!`,
+          introBannerText || `FASE ${currentLevel} • ${Math.ceil(timeLeft)}S • PEGUE O LADRÃO!`,
           canvas.width * 0.5,
           52
         );
@@ -1565,6 +1760,32 @@
         const firstPillar = Math.floor(cameraX / 220) * 220;
         for (let px = firstPillar; px < cameraX + canvas.width + 220; px += 220) {
           ctx.fillRect(px - cameraX, 75, 24, FLOOR_Y[0] - 75);
+        }
+
+        const elevScreenX = elevator.x - cameraX;
+        if (elevScreenX > -110 && elevScreenX < canvas.width + 110) {
+          const shaftTop = FLOOR_Y[3] - 46;
+          const shaftHeight = FLOOR_Y[0] - shaftTop + 6;
+          ctx.save();
+          ctx.fillStyle = "rgba(15, 23, 42, 0.45)";
+          ctx.fillRect(elevScreenX + 2, shaftTop, elevator.w - 4, shaftHeight);
+
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(elevScreenX + 4, shaftTop);
+          ctx.lineTo(elevScreenX + 4, shaftTop + shaftHeight);
+          ctx.moveTo(elevScreenX + elevator.w - 4, shaftTop);
+          ctx.lineTo(elevScreenX + elevator.w - 4, shaftTop + shaftHeight);
+          ctx.stroke();
+
+          ctx.strokeStyle = t.accent;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(elevScreenX + elevator.w * 0.5, shaftTop);
+          ctx.lineTo(elevScreenX + elevator.w * 0.5, elevator.y - 44);
+          ctx.stroke();
+          ctx.restore();
         }
 
         for (let i = 0; i < FLOOR_Y.length; i++) {
@@ -1605,20 +1826,34 @@
           ctx.restore();
         }
 
-        const elevScreenX = elevator.x - cameraX;
-        if (elevScreenX > -90 && elevScreenX < canvas.width + 90) {
+        if (elevScreenX > -110 && elevScreenX < canvas.width + 110) {
+          const cabTop = elevator.y - 44;
+          const cabH = 44;
           const centerX = elevScreenX + elevator.w * 0.5;
-          const halfDoor = (elevator.w * 0.5 - 3) * (1 - elevator.doorOpenProgress);
-          ctx.fillStyle = "rgba(0, 245, 212, 0.16)";
-          ctx.fillRect(elevScreenX + 2, elevator.y - 26, elevator.w - 4, 24);
+          const halfDoor = (elevator.w * 0.5 - 4) * (1 - elevator.doorOpenProgress);
+
+          ctx.save();
+          ctx.fillStyle = "rgba(0, 245, 212, 0.14)";
+          ctx.fillRect(elevScreenX + 2, cabTop, elevator.w - 4, cabH);
+
+          ctx.fillStyle = player.onElevator ? "#ffbe0b" : t.accent;
+          ctx.fillRect(elevScreenX + 6, cabTop - 7, elevator.w - 12, 5);
+
+          ctx.fillStyle = "#cbd5e1";
+          ctx.fillRect(centerX - halfDoor, cabTop + 2, halfDoor, cabH - 4);
+          ctx.fillRect(centerX, cabTop + 2, halfDoor, cabH - 4);
+
           ctx.fillStyle = t.accent;
-          ctx.fillRect(elevScreenX, elevator.y - 4, elevator.w, 8);
-          ctx.fillStyle = "#e2e8f0";
-          ctx.fillRect(centerX - halfDoor, elevator.y - 26, halfDoor, 22);
-          ctx.fillRect(centerX, elevator.y - 26, halfDoor, 22);
+          ctx.fillRect(elevScreenX - 2, elevator.y - 3, elevator.w + 4, 8);
           ctx.strokeStyle = "#ffffff";
           ctx.lineWidth = 1.5;
-          ctx.strokeRect(elevScreenX, elevator.y - 4, elevator.w, 8);
+          ctx.strokeRect(elevScreenX - 2, elevator.y - 3, elevator.w + 4, 8);
+
+          ctx.fillStyle = "#ffbe0b";
+          ctx.font = "900 12px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(elevator.dir < 0 ? "▲" : "▼", centerX, cabTop - 11);
+          ctx.restore();
         }
 
         for (const item of lootItems) {
@@ -1641,31 +1876,19 @@
           const ox = ob.x - cameraX;
           if (ox < -60 || ox > canvas.width + 60) continue;
 
-          ctx.save();
           if (ob.type === "ball") {
-            ctx.fillStyle = "#ff595e";
-            ctx.beginPath();
-            ctx.arc(ox, ob.y, ob.r, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = "#fff";
-            ctx.lineWidth = 2;
-            ctx.stroke();
+            drawBall(ox, ob.y, ob.r, ob.angle || 0, ob.ballKind || "soccer");
           } else if (ob.type === "radio") {
+            ctx.save();
             ctx.fillStyle = "#c77dff";
             ctx.fillRect(ox - ob.w / 2, ob.y, ob.w, ob.h);
             ctx.strokeStyle = "#f3e8ff";
             ctx.lineWidth = 1.5;
             ctx.strokeRect(ox - ob.w / 2, ob.y, ob.w, ob.h);
+            ctx.restore();
           } else if (ob.type === "cart") {
-            ctx.fillStyle = "#ffca3a";
-            ctx.fillRect(ox - ob.w / 2, ob.y, ob.w, ob.h - 5);
-            ctx.fillStyle = "#111";
-            ctx.beginPath();
-            ctx.arc(ox - 8, ob.y + ob.h - 3, 3.5, 0, Math.PI * 2);
-            ctx.arc(ox + 8, ob.y + ob.h - 3, 3.5, 0, Math.PI * 2);
-            ctx.fill();
+            drawShoppingCart(ox, ob.y, ob.w, ob.h, ob.vx >= 0 ? 1 : -1);
           }
-          ctx.restore();
         }
 
         drawCharacter(thief.x - cameraX, thief.y, 42, thief.dir, thief.animTime, "thief", false);
@@ -1732,7 +1955,6 @@
         startLevel(currentLevel, false);
       });
 
-      // Loop principal com tratamento de erro defensivo
       let lastTime = performance.now();
       function loop(now) {
         try {
