@@ -2,8 +2,8 @@
   const TOTAL_LEVELS = 100;
   const INITIAL_LIVES = 50;
   const STORAGE_KEYS = {
-    unlocked: "pk_100_unlocked_v14",
-    highScore: "pk_100_highscore_v14"
+    unlocked: "pk_100_unlocked_v15",
+    highScore: "pk_100_highscore_v15"
   };
 
   const THEMES = [
@@ -127,6 +127,31 @@
     const pattern = obstaclePatterns[(lvl - 1 + Math.floor(rand() * 2)) % obstaclePatterns.length];
     const timeLimit = Math.max(32, Math.round(54 - progress * 16 + (rand() * 4 - 2)));
 
+    // Blocos azuis clássicos por andar e por tela (inspirado no Keystone Kapers)
+    const floorBlocks = [];
+    for (let f = 0; f < FLOOR_Y.length; f++) {
+      const blocksInFloor = [];
+      for (let s = 0; s < WORLD_SCREENS; s++) {
+        const screenLeft = s * canvas.width;
+        const count = f === 1 ? 3 : 2;
+        for (let b = 0; b < count; b++) {
+          const slot = (b + 0.5) / count;
+          const jitter = (rand() - 0.5) * 90;
+          const bx = Math.max(
+            screenLeft + 90,
+            Math.min(screenLeft + canvas.width - 150, screenLeft + slot * canvas.width - 36 + jitter)
+          );
+          blocksInFloor.push({
+            x: bx,
+            y: FLOOR_Y[f] - 32,
+            w: 72,
+            h: 22
+          });
+        }
+      }
+      floorBlocks.push(blocksInFloor);
+    }
+
     return {
       level: lvl,
       theme: THEMES[themeIdx],
@@ -135,6 +160,7 @@
       allowRadio: pattern.allowRadio,
       allowCart: pattern.allowCart,
       escalatorsOnRightAtBase,
+      floorBlocks,
       elevatorX: canvas.width + canvas.width * 0.5 - 38,
       elevatorStartRatio: 0.15 + rand() * 0.7,
       elevatorStartDir: rand() < 0.5 ? -1 : 1,
@@ -156,6 +182,8 @@
   let timeLeft = 50;
   let hudSyncTimer = 0;
   let cameraX = 0;
+  let currentScreenIdx = 1;
+  let screenTransitionCooldown = 0;
   let gameState = "playing";
   let introBannerTimer = 1.15;
   let introBannerText = "";
@@ -323,9 +351,8 @@
     hudHigh.textContent = String(highScore).padStart(6, "0");
     hudLives.textContent = String(lives);
     hudTime.textContent = `${String(Math.max(0, Math.ceil(timeLeft))).padStart(2, "0")}S`;
-    // Banner fixo sem o cronômetro para não ficar pulando no celular
     if (themeBanner) {
-      themeBanner.textContent = `FASE ${currentLevel} • ${levelCfg.theme.name} • ${levelCfg.patternLabel}`;
+      themeBanner.textContent = `FASE ${currentLevel} • TELA ${currentScreenIdx + 1}/${WORLD_SCREENS} • ${levelCfg.theme.name}`;
     }
   }
 
@@ -380,7 +407,9 @@
     player.ridingEscalator = null;
     player.escalatorExitCooldown = 0;
 
-    cameraX = Math.max(0, Math.min(WORLD_WIDTH - canvas.width, player.x - canvas.width * 0.5));
+    currentScreenIdx = Math.max(0, Math.min(WORLD_SCREENS - 1, Math.floor(player.x / canvas.width)));
+    cameraX = currentScreenIdx * canvas.width;
+    screenTransitionCooldown = 0;
 
     thief.floorIdx = levelCfg.thiefStartFloor;
     thief.x = levelCfg.thiefStartX;
@@ -445,7 +474,7 @@
     const floorIdx = Math.floor(Math.random() * 3) + 1;
     const yFloor = FLOOR_Y[floorIdx];
     const fromLeft = Math.random() < 0.5;
-    const startX = fromLeft ? cameraX - 42 : cameraX + canvas.width + 42;
+    const startX = fromLeft ? cameraX - 36 : cameraX + canvas.width + 36;
 
     if (startX < 40 || startX > WORLD_WIDTH - 40) return;
 
@@ -537,6 +566,10 @@
 
     if (introBannerTimer > 0) {
       introBannerTimer = Math.max(0, introBannerTimer - dt);
+    }
+
+    if (screenTransitionCooldown > 0) {
+      screenTransitionCooldown = Math.max(0, screenTransitionCooldown - dt);
     }
 
     if (player.invuln > 0) {
@@ -742,9 +775,29 @@
       }
     }
 
-    const targetCamX = Math.max(0, Math.min(WORLD_WIDTH - canvas.width, player.x - canvas.width * 0.45));
-    cameraX += (targetCamX - cameraX) * Math.min(1, dt * 8.5);
+    // Troca de tela estilo clássico: quando passa da borda da tela atual, troca para a tela do lado
+    const screenLeft = currentScreenIdx * canvas.width;
+    const screenRight = screenLeft + canvas.width;
 
+    if (screenTransitionCooldown <= 0) {
+      if (player.x > screenRight - 14 && currentScreenIdx < WORLD_SCREENS - 1) {
+        currentScreenIdx += 1;
+        cameraX = currentScreenIdx * canvas.width;
+        player.x = Math.max(player.x, cameraX + 24);
+        screenTransitionCooldown = 0.25;
+        playTone(587, 0.06, "square", 0.04, 740);
+        updateHud();
+      } else if (player.x < screenLeft + 14 && currentScreenIdx > 0) {
+        currentScreenIdx -= 1;
+        cameraX = currentScreenIdx * canvas.width;
+        player.x = Math.min(player.x, cameraX + canvas.width - 24);
+        screenTransitionCooldown = 0.25;
+        playTone(587, 0.06, "square", 0.04, 494);
+        updateHud();
+      }
+    }
+
+    // --- LÓGICA JUSTA DO LADRÃO (APENAS ESCADAS, SEM TELEPORTE NAS BORDAS OU ELEVADOR) ---
     if (thief.turnCooldown > 0) thief.turnCooldown = Math.max(0, thief.turnCooldown - dt);
     if (thief.escapeCooldown > 0) thief.escapeCooldown = Math.max(0, thief.escapeCooldown - dt);
 
@@ -752,35 +805,62 @@
     const distToPlayer = Math.abs(player.x - thief.x);
 
     if (thief.ridingEscalator) {
-      const esc = thief.ridingEscalator;
+      const { esc, mode } = thief.ridingEscalator;
       const height = esc.yBottom - esc.yTop;
       const dxEsc = esc.xEnd - esc.xStart;
-      thief.x += esc.climbDir * (thief.speed * 0.85) * dt;
+      const moveSign = mode === "up" ? esc.climbDir : -esc.climbDir;
+
+      thief.x += moveSign * (thief.speed * 0.85) * dt;
       const ratio = (thief.x - esc.xStart) / dxEsc;
-      if (ratio >= 1) {
+
+      if (mode === "up" && ratio >= 1) {
         thief.x = esc.xEnd + esc.climbDir * 12;
         thief.y = esc.yTop;
         thief.floorIdx = Math.min(FLOOR_Y.length - 1, esc.floorIdx + 1);
         thief.dir = player.x > thief.x ? -1 : 1;
         thief.ridingEscalator = null;
-        thief.escapeCooldown = 1.6;
+        thief.escapeCooldown = 1.4;
+      } else if (mode === "down" && ratio <= 0) {
+        thief.x = esc.xStart - esc.climbDir * 12;
+        thief.y = esc.yBottom;
+        thief.floorIdx = Math.max(0, esc.floorIdx);
+        thief.dir = player.x > thief.x ? -1 : 1;
+        thief.ridingEscalator = null;
+        thief.escapeCooldown = 1.4;
       } else {
-        thief.y = esc.yBottom - Math.max(0, ratio) * height;
+        const clampedRatio = Math.max(0, Math.min(1, ratio));
+        thief.y = esc.yBottom - clampedRatio * height;
       }
     } else {
+      // Se o policial estiver no mesmo andar e perto, o ladrão tenta fugir na direção oposta
       if (sameFloorAsPlayer && distToPlayer < 220 && thief.turnCooldown <= 0) {
-        if (thief.x < 140) thief.dir = 1;
-        else if (thief.x > WORLD_WIDTH - 140) thief.dir = -1;
-        else thief.dir = player.x > thief.x ? -1 : 1;
+        if (thief.x < 120) {
+          thief.dir = 1;
+        } else if (thief.x > WORLD_WIDTH - 120) {
+          thief.dir = -1;
+        } else {
+          thief.dir = player.x > thief.x ? -1 : 1;
+        }
         thief.turnCooldown = 0.45;
       }
 
-      if (thief.escapeCooldown <= 0 && (sameFloorAsPlayer || Math.random() < dt * 0.6)) {
-        const screenIdx = Math.max(0, Math.min(WORLD_SCREENS - 1, Math.floor(thief.x / canvas.width)));
-        if (thief.floorIdx < FLOOR_Y.length - 1) {
-          const upEsc = getEscalatorSegment(thief.floorIdx, screenIdx);
-          if (Math.abs(thief.x - upEsc.xStart) < 34 && Math.abs(thief.y - upEsc.yBottom) < 8) {
-            thief.ridingEscalator = upEsc;
+      // Verifica se o ladrão passa por uma escada para subir ou descer
+      if (thief.escapeCooldown <= 0) {
+        const allEscalators = getAllEscalators();
+        for (const esc of allEscalators) {
+          const onBottomFloor =
+            Math.abs(thief.y - esc.yBottom) <= 8 && Math.abs(thief.x - esc.xStart) <= 26;
+          const onTopFloor =
+            Math.abs(thief.y - esc.yTop) <= 8 && Math.abs(thief.x - esc.xEnd) <= 26;
+
+          if (onBottomFloor && Math.random() < dt * 4.5) {
+            thief.ridingEscalator = { esc, mode: "up" };
+            break;
+          }
+          if (onTopFloor && Math.random() < dt * 3.5) {
+            thief.ridingEscalator = { esc, mode: "down" };
+            thief.floorIdx = esc.floorIdx;
+            break;
           }
         }
       }
@@ -789,37 +869,16 @@
         const boost = sameFloorAsPlayer && distToPlayer < 190 ? 1.14 : 1.0;
         thief.x += thief.dir * thief.speed * boost * dt;
 
-        if (thief.x < 95) {
-          thief.x = 95;
+        // Ao chegar nas bordas do mundo, apenas vira — nunca muda de andar sozinho
+        if (thief.x < 60) {
+          thief.x = 60;
           thief.dir = 1;
-          if (thief.escapeCooldown <= 0) {
-            thief.floorIdx = (thief.floorIdx + 1) % FLOOR_Y.length;
-            thief.escapeCooldown = 1.2;
-          }
-        } else if (thief.x > WORLD_WIDTH - 95) {
-          thief.x = WORLD_WIDTH - 95;
+        } else if (thief.x > WORLD_WIDTH - 60) {
+          thief.x = WORLD_WIDTH - 60;
           thief.dir = -1;
-          if (thief.escapeCooldown <= 0) {
-            thief.floorIdx = (thief.floorIdx + FLOOR_Y.length - 1) % FLOOR_Y.length;
-            thief.escapeCooldown = 1.2;
-          }
         }
 
-        if (
-          elevator.doorOpenProgress > 0.55 &&
-          Math.abs(thief.x - (elevator.x + elevator.w * 0.5)) < 28 &&
-          Math.abs(thief.y - elevator.y) < 14 &&
-          thief.escapeCooldown <= 0
-        ) {
-          thief.y = elevator.y;
-          const nextFloor = Math.max(0, Math.min(FLOOR_Y.length - 1, thief.floorIdx + elevator.dir));
-          if (nextFloor !== thief.floorIdx) {
-            thief.floorIdx = nextFloor;
-            thief.escapeCooldown = 1.5;
-          }
-        } else {
-          thief.y = FLOOR_Y[thief.floorIdx];
-        }
+        thief.y = FLOOR_Y[thief.floorIdx];
       }
     }
 
@@ -1171,7 +1230,6 @@
       return;
     }
 
-    // Policial magro e atlético com colete tático e botas
     ctx.save();
     ctx.translate(screenX, y);
     const swing = Math.sin(animTime) * (isDucking ? 3.5 : 8);
@@ -1182,7 +1240,6 @@
     ctx.ellipse(0, 1, 11, 4, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Pernas magras e botas táticas
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
     ctx.strokeStyle = "#1e293b";
@@ -1203,7 +1260,6 @@
     ctx.lineTo(6 - swing * 1.15, 0);
     ctx.stroke();
 
-    // Braço de trás
     ctx.strokeStyle = "#f1c29b";
     ctx.lineWidth = 3.8;
     ctx.beginPath();
@@ -1211,7 +1267,6 @@
     ctx.lineTo(-facing * (5.5 - swing * 0.7), -21 + bodyOffsetY);
     ctx.stroke();
 
-    // Tronco magro e colete tático ajustado
     const torsoY = -34 + bodyOffsetY;
     ctx.fillStyle = "#1e3a5f";
     ctx.strokeStyle = "#0f172a";
@@ -1227,7 +1282,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // Distintivo dourado e cinto
     ctx.fillStyle = "#facc15";
     ctx.beginPath();
     ctx.arc(facing * 3, torsoY + 5, 2.2, 0, Math.PI * 2);
@@ -1238,7 +1292,6 @@
     ctx.fillStyle = "#cbd5e1";
     ctx.fillRect(-2, torsoY + 15, 4, 4);
 
-    // Braço da frente
     ctx.strokeStyle = "#f1c29b";
     ctx.lineWidth = 4;
     ctx.beginPath();
@@ -1246,7 +1299,6 @@
     ctx.lineTo(facing * (7 + swing * 0.7), -22 + bodyOffsetY);
     ctx.stroke();
 
-    // Cabeça, cabelo e barba
     const headY = -43 + bodyOffsetY;
     ctx.fillStyle = "#f1c29b";
     ctx.strokeStyle = "#3b2314";
@@ -1421,6 +1473,15 @@
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, canvas.width, RADAR_TOP);
 
+    // Faixa superior estilo clássico
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(0, 0, canvas.width, 34);
+    const rainbow = ["#38bdf8", "#a855f7", "#ef4444", "#f59e0b", "#22c55e"];
+    for (let r = 0; r < rainbow.length; r++) {
+      ctx.fillStyle = rainbow[r];
+      ctx.fillRect(0, 22 + r * 2.5, canvas.width, 2.5);
+    }
+
     const storeColors = [
       ["#38bdf8", "#cbd5e1"],
       ["#f59e0b", "#e2e8f0"],
@@ -1431,7 +1492,7 @@
 
     for (let floor = 0; floor < FLOOR_Y.length; floor++) {
       const fy = FLOOR_Y[floor];
-      const topY = floor === 0 ? 14 : FLOOR_Y[floor - 1] + 9;
+      const topY = floor === 0 ? 36 : FLOOR_Y[floor - 1] + 9;
       const bandH = Math.max(24, fy - topY);
 
       const bayW = 148;
@@ -1462,9 +1523,20 @@
         ctx.lineTo(sx + bayW * 0.5, fy - 12);
         ctx.stroke();
         ctx.globalAlpha = 1;
+      }
 
-        ctx.fillStyle = "rgba(254, 249, 195, 0.52)";
-        ctx.fillRect(sx + bayW * 0.5 - 18, topY + 2, 36, 3);
+      // Blocos azuis clássicos do andar
+      const blocks = (levelCfg.floorBlocks && levelCfg.floorBlocks[floor]) || [];
+      for (const blk of blocks) {
+        const bx = blk.x - cameraX;
+        if (bx + blk.w < -20 || bx > canvas.width + 20) continue;
+        ctx.fillStyle = "#2563eb";
+        ctx.fillRect(bx, blk.y, blk.w, blk.h);
+        ctx.fillStyle = "#60a5fa";
+        ctx.fillRect(bx, blk.y, blk.w, 4);
+        ctx.strokeStyle = "#1e3a8a";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(bx, blk.y, blk.w, blk.h);
       }
 
       ctx.strokeStyle = "rgba(226, 232, 240, 0.45)";
@@ -1473,28 +1545,6 @@
       ctx.moveTo(0, fy - 11);
       ctx.lineTo(canvas.width, fy - 11);
       ctx.stroke();
-
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
-      ctx.lineWidth = 1;
-      for (let gx = 12; gx < canvas.width; gx += 26) {
-        ctx.beginPath();
-        ctx.moveTo(gx, fy - 11);
-        ctx.lineTo(gx, fy);
-        ctx.stroke();
-      }
-    }
-
-    for (let s = 1; s < WORLD_SCREENS; s++) {
-      const sx = s * canvas.width - cameraX;
-      if (sx > -40 && sx < canvas.width + 40) {
-        ctx.strokeStyle = "rgba(186, 230, 253, 0.2)";
-        ctx.setLineDash([6, 6]);
-        ctx.beginPath();
-        ctx.moveTo(sx, 14);
-        ctx.lineTo(sx, FLOOR_Y[0]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
     }
   }
 
@@ -1542,8 +1592,8 @@
 
     const viewLeft = mapX(cameraX);
     const viewWidth = (canvas.width / WORLD_WIDTH) * (rw - 20);
-    ctx.strokeStyle = "rgba(250, 204, 21, 0.42)";
-    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = "rgba(250, 204, 21, 0.55)";
+    ctx.lineWidth = 1.4;
     ctx.strokeRect(viewLeft, ry + 5, viewWidth, rh - 10);
 
     ctx.fillStyle = "#facc15";
@@ -1581,19 +1631,19 @@
     ctx.globalAlpha = alpha;
     ctx.fillStyle = "rgba(7, 13, 25, 0.88)";
     ctx.beginPath();
-    ctx.roundRect(canvas.width * 0.5 - 230, 22, 460, 48, 12);
+    ctx.roundRect(canvas.width * 0.5 - 230, 40, 460, 44, 12);
     ctx.fill();
     ctx.strokeStyle = introBannerText ? "#ff006e" : levelCfg.theme.trim;
     ctx.lineWidth = 2;
     ctx.stroke();
 
     ctx.fillStyle = "#facc15";
-    ctx.font = "900 18px sans-serif";
+    ctx.font = "900 17px sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(
-      introBannerText || `FASE ${currentLevel} • ${Math.ceil(timeLeft)}S • PEGUE O LADRÃO!`,
+      introBannerText || `FASE ${currentLevel} • TELA ${currentScreenIdx + 1}/${WORLD_SCREENS} • PEGUE O LADRÃO!`,
       canvas.width * 0.5,
-      52
+      68
     );
     ctx.restore();
   }
