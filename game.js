@@ -2,8 +2,8 @@
   const TOTAL_LEVELS = 100;
   const INITIAL_LIVES = 50;
   const STORAGE_KEYS = {
-    unlocked: "pk_100_unlocked_v11",
-    highScore: "pk_100_highscore_v11"
+    unlocked: "pk_100_unlocked_v13",
+    highScore: "pk_100_highscore_v13"
   };
 
   const THEMES = [
@@ -166,7 +166,7 @@
     y: FLOOR_Y[0],
     vx: 0,
     vy: 0,
-    w: 26,
+    w: 22,
     h: 52,
     normalH: 52,
     duckH: 30,
@@ -697,6 +697,7 @@
 
       let landed = player.onElevator;
 
+      // O policial nunca atravessa os pisos para baixo: só desce pelas escadas ou elevador
       if (!player.onElevator && player.vy >= 0) {
         const overElevator = Math.abs(player.x - (elevator.x + elevator.w * 0.5)) <= elevator.w * 0.52;
         if (overElevator && prevY <= elevator.prevY + 12 && player.y >= elevator.y - 2) {
@@ -709,8 +710,7 @@
         if (!landed) {
           for (let i = 0; i < FLOOR_Y.length; i++) {
             const fy = FLOOR_Y[i];
-            const canDropThrough = i > 0 && wantsDuck;
-            if (!canDropThrough && prevY <= fy + 8 && player.y >= fy) {
+            if (prevY <= fy + 8 && player.y >= fy) {
               player.y = fy;
               player.vy = 0;
               landed = true;
@@ -1104,20 +1104,17 @@
     ctx.save();
     ctx.translate(ix, iy);
 
-    // Sombra no piso
     ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
     ctx.beginPath();
     ctx.ellipse(0, h * 0.5 + 2, w * 0.52, 3, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Alça
     ctx.strokeStyle = "#5c3a21";
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.arc(0, -h * 0.5, 5, Math.PI, 0);
     ctx.stroke();
 
-    // Corpo da maleta em couro marrom
     ctx.fillStyle = "#8b5a2b";
     ctx.strokeStyle = "#3e2723";
     ctx.lineWidth = 1.6;
@@ -1126,7 +1123,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // Faixa central e fechos dourados
     ctx.fillStyle = "#6d4420";
     ctx.fillRect(-w * 0.5 + 1, -1.5, w - 2, 3);
 
@@ -1134,7 +1130,6 @@
     ctx.fillRect(-5, -2.5, 2.5, 5);
     ctx.fillRect(2.5, -2.5, 2.5, 5);
 
-    // Brilho estelar no canto superior direito
     const starScale = 0.75 + Math.sin(pulse * 5) * 0.25;
     ctx.save();
     ctx.translate(w * 0.5 + 3, -h * 0.5 - 2);
@@ -1156,94 +1151,266 @@
     ctx.restore();
   }
 
-  function drawCharacter(screenX, y, h, facing, animTime, role, isDucking) {
-    if (role === "cop" && copImgReady) {
+  function drawCopCharacter(screenX, y, h, facing, animTime, isDucking) {
+    if (copImgReady) {
       ctx.save();
       ctx.translate(screenX, y);
       const bob = Math.abs(Math.sin(animTime)) * (isDucking ? 1.5 : 3.2);
       const drawH = isDucking ? 42 : 64;
-      const ratio = copImg.naturalWidth / (copImg.naturalHeight || 1);
+      const ratio = (copImg.naturalWidth / (copImg.naturalHeight || 1)) * 0.82;
       const drawW = drawH * ratio;
+
+      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.beginPath();
+      ctx.ellipse(0, 1, drawW * 0.38, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.scale(facing, 1);
       ctx.drawImage(copImg, -drawW / 2, -drawH - bob, drawW, drawH);
       ctx.restore();
       return;
     }
 
+    // Policial magro e atlético com colete tático e botas
+    ctx.save();
+    ctx.translate(screenX, y);
+    const swing = Math.sin(animTime) * (isDucking ? 3.5 : 8);
+    const bodyOffsetY = isDucking ? 8 : -Math.abs(Math.cos(animTime)) * 2.5;
+
+    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 11, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pernas magras e botas táticas
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(-3, -16 + bodyOffsetY);
+    ctx.lineTo(-4 + swing, -6);
+    ctx.moveTo(3, -16 + bodyOffsetY);
+    ctx.lineTo(4 - swing, -6);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-4 + swing, -6);
+    ctx.lineTo(-2 + swing * 1.15, 0);
+    ctx.moveTo(4 - swing, -6);
+    ctx.lineTo(6 - swing * 1.15, 0);
+    ctx.stroke();
+
+    // Braço de trás
+    ctx.strokeStyle = "#f1c29b";
+    ctx.lineWidth = 3.8;
+    ctx.beginPath();
+    ctx.moveTo(-facing * 2.5, -31 + bodyOffsetY);
+    ctx.lineTo(-facing * (5.5 - swing * 0.7), -21 + bodyOffsetY);
+    ctx.stroke();
+
+    // Tronco magro e colete tático ajustado
+    const torsoY = -34 + bodyOffsetY;
+    ctx.fillStyle = "#1e3a5f";
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-7, torsoY, 14, 19, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#111827";
+    ctx.beginPath();
+    ctx.roundRect(-7.5, torsoY + 1, 15, 14, 3.5);
+    ctx.fill();
+    ctx.stroke();
+
+    // Distintivo dourado e cinto
+    ctx.fillStyle = "#facc15";
+    ctx.beginPath();
+    ctx.arc(facing * 3, torsoY + 5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#090d16";
+    ctx.fillRect(-7, torsoY + 15, 14, 4);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillRect(-2, torsoY + 15, 4, 4);
+
+    // Braço da frente
+    ctx.strokeStyle = "#f1c29b";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(facing * 2.5, -31 + bodyOffsetY);
+    ctx.lineTo(facing * (7 + swing * 0.7), -22 + bodyOffsetY);
+    ctx.stroke();
+
+    // Cabeça, cabelo e barba
+    const headY = -43 + bodyOffsetY;
+    ctx.fillStyle = "#f1c29b";
+    ctx.strokeStyle = "#3b2314";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, headY, 8.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#2b1d14";
+    ctx.beginPath();
+    ctx.arc(0, headY - 2, 9.1, Math.PI * 0.95, Math.PI * 2.05);
+    ctx.fill();
+
+    ctx.fillStyle = "#2b1d14";
+    ctx.beginPath();
+    ctx.arc(facing * 1.5, headY + 2, 6.8, 0.15, Math.PI * 0.85);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(facing * 4.2, headY - 1, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.arc(facing * 4.9, headY - 1, 1.05, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawThiefCharacter(screenX, y, animTime, facing) {
     ctx.save();
     ctx.translate(screenX, y);
 
-    const stride = Math.sin(animTime) * (isDucking ? 3 : 6.5);
-    const isCop = role === "cop";
+    const swing = Math.sin(animTime) * 7.5;
+    const bounce = Math.abs(Math.cos(animTime)) * 2.5;
 
-    ctx.strokeStyle = isCop ? "#2563eb" : "#334155";
-    ctx.lineWidth = 5;
-    ctx.lineCap = "round";
+    ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
     ctx.beginPath();
-    ctx.moveTo(-5, -12);
-    ctx.lineTo(-5 + stride, 0);
-    ctx.moveTo(5, -12);
-    ctx.lineTo(5 - stride, 0);
-    ctx.stroke();
-
-    const torsoTop = -h + 15;
-    ctx.fillStyle = isCop ? "#1d4ed8" : "#c02667";
-    ctx.beginPath();
-    ctx.roundRect(-10, torsoTop, 20, Math.max(9, -11 - torsoTop), 5);
+    ctx.ellipse(0, 1, 13, 4, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    if (!isCop && !isDucking) {
-      ctx.fillStyle = "#f8fafc";
-      ctx.fillRect(-9, torsoTop + 5, 18, 3);
-      ctx.fillRect(-9, torsoTop + 10, 18, 3);
+    const bagX = -facing * 13;
+    const bagY = -17 - bounce + Math.sin(animTime * 0.8) * 1.5;
+    ctx.fillStyle = "#deb887";
+    ctx.strokeStyle = "#5c3c1e";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(bagX, bagY, 8.5, 9.5, -facing * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
 
-      // Saco de dinheiro nas costas do ladrão
-      ctx.fillStyle = "#d6b485";
-      ctx.strokeStyle = "#5c4023";
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.arc(-facing * 12, -16, 8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+    ctx.fillStyle = "#c89d66";
+    ctx.beginPath();
+    ctx.moveTo(bagX - 4, bagY - 8);
+    ctx.lineTo(bagX + 4, bagY - 8);
+    ctx.lineTo(bagX + 6, bagY - 12);
+    ctx.lineTo(bagX - 6, bagY - 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = "#b91c1c";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(bagX - 4, bagY - 8);
+    ctx.lineTo(bagX + 4, bagY - 8);
+    ctx.stroke();
+
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.moveTo(-3, -15 - bounce);
+    ctx.lineTo(-4 + swing, -5);
+    ctx.moveTo(3, -15 - bounce);
+    ctx.lineTo(4 - swing, -5);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-4 + swing, -5);
+    ctx.lineTo(-2 + swing * 1.15, 0);
+    ctx.moveTo(4 - swing, -5);
+    ctx.lineTo(6 - swing * 1.15, 0);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#ffcdb2";
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.moveTo(-facing * 2, -29 - bounce);
+    ctx.lineTo(-facing * (7 - swing * 0.65), -20 - bounce);
+    ctx.stroke();
+
+    const torsoY = -32 - bounce;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(-9.5, torsoY, 19, 18, 5);
+    ctx.clip();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(-10, torsoY, 20, 18);
+
+    ctx.fillStyle = "#b91c4e";
+    for (let sy = torsoY; sy < torsoY + 18; sy += 6) {
+      ctx.fillRect(-10, sy, 20, 3);
     }
+    ctx.restore();
 
-    const headRadius = 10;
-    const headY = -h + 9;
+    ctx.strokeStyle = "#4c1d2c";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-9.5, torsoY, 19, 18, 5);
+    ctx.stroke();
 
-    if (isCop) {
-      ctx.fillStyle = "#fcd5ce";
-      ctx.beginPath();
-      ctx.arc(0, headY, headRadius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#0f172a";
-      ctx.fillRect(-11, headY - 11, 22, 5);
-      ctx.fillStyle = "#facc15";
-      ctx.fillRect(-3, headY - 10, 6, 3);
-      ctx.fillStyle = "#111";
-      ctx.beginPath();
-      ctx.arc(facing * 4, headY, 2, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = "#ffcdb2";
-      ctx.beginPath();
-      ctx.arc(0, headY, headRadius, 0, Math.PI * 2);
-      ctx.fill();
-      // Máscara preta dos olhos
-      ctx.fillStyle = "#1e293b";
-      ctx.fillRect(-headRadius, headY - 3, headRadius * 2, 6);
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(-4, headY, 2.3, 0, Math.PI * 2);
-      ctx.arc(4, headY, 2.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#0f172a";
-      ctx.beginPath();
-      ctx.arc(-4 + facing * 0.8, headY, 1.1, 0, Math.PI * 2);
-      ctx.arc(4 + facing * 0.8, headY, 1.1, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.strokeStyle = "#ffcdb2";
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(facing * 3, -29 - bounce);
+    ctx.lineTo(facing * (8 + swing * 0.65), -21 - bounce);
+    ctx.stroke();
+
+    const headY = -41 - bounce;
+    ctx.fillStyle = "#ffcdb2";
+    ctx.strokeStyle = "#4a2e1b";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(0, headY, 9.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#291d18";
+    ctx.beginPath();
+    ctx.arc(0, headY - 2, 9.5, Math.PI * 0.9, Math.PI * 2.05);
+    ctx.fill();
+
+    ctx.fillStyle = "#18181b";
+    ctx.beginPath();
+    ctx.roundRect(-9.5, headY - 3.5, 19, 6.2, 2.5);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(-3.5 + facing * 1.5, headY - 0.5, 2.4, 0, Math.PI * 2);
+    ctx.arc(3.5 + facing * 1.5, headY - 0.5, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#09090b";
+    ctx.beginPath();
+    ctx.arc(-3.5 + facing * 2.2, headY - 0.5, 1.15, 0, Math.PI * 2);
+    ctx.arc(3.5 + facing * 2.2, headY - 0.5, 1.15, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.restore();
+  }
+
+  function drawCharacter(screenX, y, h, facing, animTime, role, isDucking) {
+    if (role === "cop") {
+      drawCopCharacter(screenX, y, h, facing, animTime, isDucking);
+    } else {
+      drawThiefCharacter(screenX, y, animTime, facing);
+    }
   }
 
   function drawMallBackground(t) {
@@ -1262,7 +1429,6 @@
       ["#a78bfa", "#cbd5e1"]
     ];
 
-    // Vitrines e corrimãos em cada andar
     for (let floor = 0; floor < FLOOR_Y.length; floor++) {
       const fy = FLOOR_Y[floor];
       const topY = floor === 0 ? 14 : FLOOR_Y[floor - 1] + 9;
@@ -1276,17 +1442,14 @@
         const idx = Math.abs(Math.floor(bx / bayW) + floor) % storeColors.length;
         const [bannerCol, glassCol] = storeColors[idx];
 
-        // Parede da loja
         ctx.fillStyle = "rgba(148, 163, 184, 0.14)";
         ctx.fillRect(sx + 6, topY + 6, bayW - 14, bandH - 8);
 
-        // Faixa superior da vitrine
         ctx.fillStyle = bannerCol;
         ctx.globalAlpha = 0.55;
         ctx.fillRect(sx + 10, topY + 10, bayW - 22, 7);
         ctx.globalAlpha = 1;
 
-        // Vidros e divisórias
         ctx.fillStyle = "rgba(186, 230, 253, 0.08)";
         ctx.fillRect(sx + 14, topY + 21, bayW - 30, Math.max(10, bandH - 36));
 
@@ -1300,12 +1463,10 @@
         ctx.stroke();
         ctx.globalAlpha = 1;
 
-        // Luminária de teto
         ctx.fillStyle = "rgba(254, 249, 195, 0.52)";
         ctx.fillRect(sx + bayW * 0.5 - 18, topY + 2, 36, 3);
       }
 
-      // Guarda-corpo de vidro ao longo do piso
       ctx.strokeStyle = "rgba(226, 232, 240, 0.45)";
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -1323,7 +1484,6 @@
       }
     }
 
-    // Divisórias sutis entre as 3 telas do mundo
     for (let s = 1; s < WORLD_SCREENS; s++) {
       const sx = s * canvas.width - cameraX;
       if (sx > -40 && sx < canvas.width + 40) {
@@ -1348,7 +1508,6 @@
     const rw = canvas.width - 380;
     const rh = RADAR_HEIGHT;
 
-    // Moldura azul neon estilo painel de radar
     ctx.fillStyle = "rgba(11, 27, 51, 0.94)";
     ctx.beginPath();
     ctx.roundRect(rx, ry, rw, rh, 10);
@@ -1367,7 +1526,6 @@
     const mapX = (wx) => rx + 10 + (wx / WORLD_WIDTH) * (rw - 20);
     const mapY = (wy) => ry + 12 + ((wy - FLOOR_Y[3]) / spanY) * (rh - 24);
 
-    // Linhas dos 4 andares no radar
     for (let i = 0; i < FLOOR_Y.length; i++) {
       const fyRadar = mapY(FLOOR_Y[i]);
       ctx.strokeStyle = "rgba(125, 211, 252, 0.34)";
@@ -1378,30 +1536,25 @@
       ctx.stroke();
     }
 
-    // Coluna central do elevador no radar
     const elevRadarX = mapX(elevator.x + elevator.w * 0.5);
     ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
     ctx.strokeRect(elevRadarX - 8, ry + 6, 16, rh - 12);
 
-    // Janela da câmera atual
     const viewLeft = mapX(cameraX);
     const viewWidth = (canvas.width / WORLD_WIDTH) * (rw - 20);
     ctx.strokeStyle = "rgba(250, 204, 21, 0.42)";
     ctx.lineWidth = 1.2;
     ctx.strokeRect(viewLeft, ry + 5, viewWidth, rh - 10);
 
-    // Maletas no radar
     ctx.fillStyle = "#facc15";
     for (const item of lootItems) {
       if (item.collected) continue;
       ctx.fillRect(mapX(item.x) - 2, mapY(item.y) - 2, 4, 4);
     }
 
-    // Cabine do elevador
     ctx.fillStyle = "#38bdf8";
     ctx.fillRect(elevRadarX - 5, mapY(elevator.y) - 4, 10, 8);
 
-    // Policial (azul/amarelo)
     ctx.fillStyle = "#38bdf8";
     ctx.strokeStyle = "#facc15";
     ctx.lineWidth = 1.5;
@@ -1410,7 +1563,6 @@
     ctx.fill();
     ctx.stroke();
 
-    // Ladrão (rosa/magenta)
     ctx.fillStyle = "#ff006e";
     ctx.strokeStyle = "#ffffff";
     ctx.lineWidth = 1.4;
@@ -1464,7 +1616,6 @@
       ctx.lineWidth = 3;
       ctx.strokeRect(elevScreenX, shaftTop, elevator.w, shaftHeight);
 
-      // Cabos e trilhos internos
       ctx.strokeStyle = "rgba(203, 213, 225, 0.45)";
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -1481,7 +1632,6 @@
       ctx.lineTo(elevScreenX + elevator.w * 0.5, elevator.y - 46);
       ctx.stroke();
 
-      // Setas indicadoras no poço
       ctx.fillStyle = "#e2e8f0";
       ctx.font = "900 16px sans-serif";
       ctx.textAlign = "center";
@@ -1490,7 +1640,6 @@
       ctx.restore();
     }
 
-    // Pisos metálicos da galeria
     for (let i = 0; i < FLOOR_Y.length; i++) {
       const fy = FLOOR_Y[i];
       ctx.fillStyle = t.floor;
@@ -1499,7 +1648,6 @@
       ctx.fillRect(0, fy, canvas.width, 2.5);
     }
 
-    // Escadas rolantes metálicas com degraus animados
     const escalators = getAllEscalators();
     const stepPhase = (performance.now() * 0.022) % 14;
     for (const esc of escalators) {
@@ -1508,7 +1656,6 @@
       if (Math.max(x1, x2) < -80 || Math.min(x1, x2) > canvas.width + 80) continue;
 
       ctx.save();
-      // Corpo da escada rolante
       ctx.strokeStyle = "#334155";
       ctx.lineWidth = 14;
       ctx.lineCap = "round";
@@ -1517,7 +1664,6 @@
       ctx.lineTo(x2, esc.yTop - 4);
       ctx.stroke();
 
-      // Borda metálica e corrimão
       ctx.strokeStyle = "#cbd5e1";
       ctx.lineWidth = 3.5;
       ctx.beginPath();
@@ -1532,7 +1678,6 @@
       ctx.lineTo(x2, esc.yTop);
       ctx.stroke();
 
-      // Degraus em movimento
       ctx.strokeStyle = "#f8fafc";
       ctx.lineWidth = 2.2;
       const totalSteps = 8;
@@ -1548,7 +1693,6 @@
       ctx.restore();
     }
 
-    // Cabine do elevador
     if (elevScreenX > -120 && elevScreenX < canvas.width + 120) {
       const cabTop = elevator.y - 46;
       const cabH = 46;
@@ -1559,13 +1703,11 @@
       ctx.fillStyle = "rgba(226, 232, 240, 0.2)";
       ctx.fillRect(elevScreenX + 3, cabTop, elevator.w - 6, cabH);
 
-      // Visor superior iluminado
       ctx.fillStyle = "#0f172a";
       ctx.fillRect(elevScreenX + 12, cabTop - 9, elevator.w - 24, 7);
       ctx.fillStyle = player.onElevator ? "#facc15" : "#4ade80";
       ctx.fillRect(elevScreenX + 15, cabTop - 7.5, elevator.w - 30, 4);
 
-      // Portas deslizantes
       ctx.fillStyle = "#94a3b8";
       ctx.strokeStyle = "#475569";
       ctx.lineWidth = 1.2;
@@ -1574,7 +1716,6 @@
       ctx.fillRect(centerX, cabTop + 2, halfDoor, cabH - 4);
       ctx.strokeRect(centerX, cabTop + 2, halfDoor, cabH - 4);
 
-      // Botão lateral do elevador
       ctx.fillStyle = "#e2e8f0";
       ctx.fillRect(elevScreenX + elevator.w + 2, cabTop + 14, 5, 12);
       ctx.fillStyle = "#ef4444";
@@ -1582,7 +1723,6 @@
       ctx.fillStyle = "#22c55e";
       ctx.fillRect(elevScreenX + elevator.w + 3, cabTop + 21, 3, 3);
 
-      // Piso da cabine
       ctx.fillStyle = "#64748b";
       ctx.fillRect(elevScreenX - 2, elevator.y - 2, elevator.w + 4, 8);
       ctx.strokeStyle = "#f8fafc";
@@ -1591,7 +1731,6 @@
       ctx.restore();
     }
 
-    // Maletas brilhantes
     const pulseTime = performance.now() * 0.001;
     for (const item of lootItems) {
       if (item.collected) continue;
@@ -1600,7 +1739,6 @@
       drawBriefcase(ix, item.y, item.w, item.h, pulseTime);
     }
 
-    // Obstáculos: bolas, rádios e carrinhos de compras
     for (const ob of obstacles) {
       const ox = ob.x - cameraX;
       if (ox < -60 || ox > canvas.width + 60) continue;
