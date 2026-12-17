@@ -2,8 +2,8 @@
   const TOTAL_LEVELS = 100;
   const INITIAL_LIVES = 50;
   const STORAGE_KEYS = {
-    unlocked: "pk_100_unlocked_v13",
-    highScore: "pk_100_highscore_v13"
+    unlocked: "pk_100_unlocked_v14",
+    highScore: "pk_100_highscore_v14"
   };
 
   const THEMES = [
@@ -323,10 +323,10 @@
     hudHigh.textContent = String(highScore).padStart(6, "0");
     hudLives.textContent = String(lives);
     hudTime.textContent = `${String(Math.max(0, Math.ceil(timeLeft))).padStart(2, "0")}S`;
-    themeBanner.textContent = `FASE ${currentLevel} • ${levelCfg.theme.name} • ${Math.max(
-      0,
-      Math.ceil(timeLeft)
-    )}S • ${levelCfg.patternLabel}`;
+    // Banner fixo sem o cronômetro para não ficar pulando no celular
+    if (themeBanner) {
+      themeBanner.textContent = `FASE ${currentLevel} • ${levelCfg.theme.name} • ${levelCfg.patternLabel}`;
+    }
   }
 
   function getEscalatorSegment(floorIdx, screenIdx) {
