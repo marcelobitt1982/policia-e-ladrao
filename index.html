@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Polícia e Ladrão — 100 Fases</title>
   <style>
     :root {
@@ -164,6 +164,7 @@
       flex-direction: column;
       gap: 10px;
       flex: 1;
+      position: relative;
     }
 
     .theme-banner {
@@ -354,7 +355,7 @@
       cursor: pointer;
       box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45);
       touch-action: none;
-      transition: transform 0.07s ease, background 0.1s ease, border-color 0.1s ease;
+      transition: transform 0.07s ease, background 0.1s ease, border-color 0.1s ease, opacity 0.15s ease;
     }
 
     .touch-btn span {
@@ -372,7 +373,8 @@
     .touch-btn.active {
       transform: scale(0.93);
       border-color: var(--accent);
-      background: linear-gradient(180deg, rgba(255, 190, 11, 0.35), rgba(255, 123, 0, 0.25));
+      background: linear-gradient(180deg, rgba(255, 190, 11, 0.42), rgba(255, 123, 0, 0.32));
+      opacity: 0.95;
     }
 
     .jump-btn {
@@ -381,7 +383,7 @@
 
     .jump-btn.active {
       border-color: var(--cyan);
-      background: rgba(0, 245, 212, 0.28);
+      background: rgba(0, 245, 212, 0.35);
     }
 
     .duck-btn {
@@ -390,10 +392,11 @@
 
     .duck-btn.active {
       border-color: var(--accent-2);
-      background: rgba(255, 0, 110, 0.28);
+      background: rgba(255, 0, 110, 0.35);
     }
 
-    @media (max-width: 640px) {
+    /* Modo retrato em celular */
+    @media (max-width: 640px) and (orientation: portrait) {
       .touch-btn {
         width: 68px;
         height: 68px;
@@ -402,6 +405,135 @@
 
       .canvas-container {
         max-height: 52vh;
+      }
+    }
+
+    /* Modo paisagem (tela deitada) no telefone: botões transparentes na parte de baixo */
+    @media (max-width: 900px) and (orientation: landscape) {
+      html,
+      body {
+        height: 100dvh;
+        overflow: hidden;
+      }
+
+      #app {
+        height: 100dvh;
+        min-height: 100dvh;
+        max-width: 100%;
+        padding: 4px 8px;
+        gap: 4px;
+      }
+
+      .topbar {
+        padding: 4px 10px;
+        gap: 6px;
+        border-radius: 10px;
+      }
+
+      .brand h1 {
+        font-size: 0.85rem;
+      }
+
+      .badge {
+        font-size: 0.58rem;
+        padding: 2px 6px;
+      }
+
+      .hud {
+        gap: 8px;
+      }
+
+      .hud-item {
+        min-width: 42px;
+      }
+
+      .hud-item .label {
+        font-size: 0.52rem;
+      }
+
+      .hud-item .value {
+        font-size: 0.78rem;
+      }
+
+      .btn {
+        padding: 5px 9px;
+        font-size: 0.72rem;
+        border-radius: 8px;
+      }
+
+      .stage-wrap {
+        flex: 1;
+        min-height: 0;
+        gap: 0;
+      }
+
+      .theme-banner {
+        display: none;
+      }
+
+      .canvas-container {
+        width: 100%;
+        height: 100%;
+        max-height: 100%;
+        aspect-ratio: auto;
+        flex: 1;
+        border-radius: 12px;
+      }
+
+      .touch-controls {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: max(6px, env(safe-area-inset-bottom));
+        padding: 0 14px;
+        z-index: 15;
+        pointer-events: none;
+      }
+
+      .move-pad,
+      .action-pad {
+        pointer-events: auto;
+      }
+
+      .move-pad {
+        background: rgba(17, 25, 46, 0.22);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        backdrop-filter: blur(2px);
+        padding: 5px;
+        gap: 8px;
+        border-radius: 18px;
+      }
+
+      .pad-hint {
+        color: rgba(255, 255, 255, 0.35);
+        font-size: 0.55rem;
+      }
+
+      .action-pad {
+        gap: 10px;
+      }
+
+      .touch-btn {
+        width: 60px;
+        height: 60px;
+        border-radius: 16px;
+        opacity: 0.42;
+        background: rgba(18, 26, 48, 0.38);
+        border: 1.5px solid rgba(255, 255, 255, 0.25);
+        box-shadow: none;
+      }
+
+      .touch-btn span {
+        font-size: 1.25rem;
+      }
+
+      .touch-btn small {
+        font-size: 0.54rem;
+        color: rgba(244, 247, 255, 0.8);
+      }
+
+      .touch-btn.active {
+        opacity: 0.92;
       }
     }
   </style>
@@ -502,8 +634,8 @@
       const TOTAL_LEVELS = 100;
       const INITIAL_LIVES = 50;
       const STORAGE_KEYS = {
-        unlocked: "pk_100_unlocked_v8",
-        highScore: "pk_100_highscore_v8"
+        unlocked: "pk_100_unlocked_v9",
+        highScore: "pk_100_highscore_v9"
       };
 
       const THEMES = [
@@ -930,7 +1062,6 @@
         statusOverlay.classList.remove("hidden");
       }
 
-      // Nasce fora da borda real da câmera
       function spawnObstacle() {
         const floorIdx = Math.floor(Math.random() * 3) + 1;
         const yFloor = FLOOR_Y[floorIdx];
@@ -998,7 +1129,6 @@
         return null;
       }
 
-      // Ao tocar em qualquer obstáculo (bola, carrinho ou rádio), a fase reinicia diretamente
       function handleObstacleHit(reasonText) {
         if (player.invuln > 0 || gameState !== "playing") return;
         lives -= 1;
@@ -1413,7 +1543,6 @@
         }
       }
 
-      // Desenha bolas de basquete, vôlei e futebol girando
       function drawBall(x, y, r, angle, kind) {
         ctx.save();
         ctx.translate(x, y);
@@ -1446,7 +1575,6 @@
           ctx.arc(0, 0, r, 0, Math.PI * 2);
           ctx.fill();
 
-          // Faixa azul
           ctx.fillStyle = "#2563eb";
           ctx.beginPath();
           ctx.arc(0, 0, r, -0.35, 0.85);
@@ -1454,7 +1582,6 @@
           ctx.closePath();
           ctx.fill();
 
-          // Faixa branca
           ctx.fillStyle = "#f8fafc";
           ctx.beginPath();
           ctx.arc(0, 0, r, 2.1, 3.25);
@@ -1472,14 +1599,12 @@
           ctx.quadraticCurveTo(0, -r * 0.4, r, 0);
           ctx.stroke();
         } else {
-          // Futebol
           ctx.fillStyle = "#f8fafc";
           ctx.beginPath();
           ctx.arc(0, 0, r, 0, Math.PI * 2);
           ctx.fill();
 
           ctx.fillStyle = "#0f172a";
-          // Pentágono central
           ctx.beginPath();
           for (let k = 0; k < 5; k++) {
             const a = (k * Math.PI * 2) / 5 - Math.PI / 2;
@@ -1491,7 +1616,6 @@
           ctx.closePath();
           ctx.fill();
 
-          // Gomos laterais
           for (let k = 0; k < 5; k++) {
             const a = (k * Math.PI * 2) / 5 - Math.PI / 2;
             ctx.beginPath();
@@ -1500,7 +1624,6 @@
           }
         }
 
-        // Borda + brilho sutil
         ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -1516,7 +1639,6 @@
         ctx.restore();
       }
 
-      // Carrinho de compras detalhado
       function drawShoppingCart(x, y, w, h, dir) {
         ctx.save();
         ctx.translate(x, y);
@@ -1525,7 +1647,6 @@
         const left = -w / 2;
         const bottom = h;
 
-        // Base / chassi inferior
         ctx.strokeStyle = "#94a3b8";
         ctx.lineWidth = 2.6;
         ctx.beginPath();
@@ -1533,7 +1654,6 @@
         ctx.lineTo(left + w - 4, bottom - 6);
         ctx.stroke();
 
-        // Cabo e haste da alça
         ctx.strokeStyle = "#cbd5e1";
         ctx.lineWidth = 2.4;
         ctx.beginPath();
@@ -1542,7 +1662,6 @@
         ctx.lineTo(left - 2, 2);
         ctx.stroke();
 
-        // Pegador vermelho da alça
         ctx.strokeStyle = "#ef4444";
         ctx.lineWidth = 4;
         ctx.lineCap = "round";
@@ -1551,7 +1670,6 @@
         ctx.lineTo(left + 5, 2);
         ctx.stroke();
 
-        // Cesto aramado
         ctx.fillStyle = "rgba(203, 213, 225, 0.25)";
         ctx.strokeStyle = "#e2e8f0";
         ctx.lineWidth = 1.8;
@@ -1564,7 +1682,6 @@
         ctx.fill();
         ctx.stroke();
 
-        // Grade do cesto
         ctx.strokeStyle = "rgba(226, 232, 240, 0.78)";
         ctx.lineWidth = 1;
         for (let gx = left + 11; gx < left + w - 6; gx += 6) {
@@ -1578,7 +1695,6 @@
         ctx.lineTo(left + w - 4, 12);
         ctx.stroke();
 
-        // Rodinhas
         ctx.fillStyle = "#1e293b";
         ctx.strokeStyle = "#f8fafc";
         ctx.lineWidth = 1;
@@ -1722,7 +1838,7 @@
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        ctx.fillStyle = introBannerText ? "#ffbe0b" : "#ffbe0b";
+        ctx.fillStyle = "#ffbe0b";
         ctx.font = "900 18px sans-serif";
         ctx.textAlign = "center";
         ctx.fillText(
